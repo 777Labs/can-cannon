@@ -1,0 +1,2960 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#38bdf8" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Can Cannon!" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <title>Can Cannon! — 3D大砲物理パズル</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js"></script>
+  <style>
+    :root {
+      --bg-dark: #0f172a;
+      --panel-bg: rgba(15, 23, 42, 0.72);
+      --panel-border: rgba(255, 255, 255, 0.16);
+      --gold: #fbbf24;
+      --gold-dark: #d97706;
+      --royal: #2563eb;
+      --royal-light: #60a5fa;
+      --danger: #ef4444;
+      --success: #22c55e;
+      --text: #f8fafc;
+      --muted: #cbd5e1;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: linear-gradient(180deg, #38bdf8 0%, #93c5fd 55%, #e0f2fe 100%);
+      font-family: "Inter", "Hiragino Kaku Gothic ProN", "Yu Gothic", system-ui, -apple-system, sans-serif;
+      color: var(--text);
+      touch-action: none;
+    }
+
+    #game-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+
+    /* HUD Overlays */
+    .hud-top {
+      position: absolute;
+      top: calc(12px + env(safe-area-inset-top));
+      left: calc(12px + env(safe-area-inset-left));
+      right: calc(12px + env(safe-area-inset-right));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 10;
+      flex-wrap: wrap;
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .pill {
+      background: var(--panel-bg);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 7px 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.25);
+      font-weight: 700;
+      font-size: 14px;
+      line-height: 1.2;
+    }
+
+    .btn-pill {
+      cursor: pointer;
+      color: var(--text);
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn-pill:hover {
+      background: rgba(30, 41, 59, 0.88);
+      border-color: rgba(255, 255, 255, 0.3);
+      transform: translateY(-1px);
+    }
+
+    .btn-pill:active {
+      transform: scale(0.96);
+    }
+
+    .level-badge {
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: #fff;
+      padding: 3px 8px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+
+    .level-name {
+      max-width: 140px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 600;
+      display: block;
+    }
+
+    .stat-val {
+      font-size: 15px;
+      font-weight: 800;
+      color: #fff;
+    }
+
+    .target-val {
+      color: #fde047;
+    }
+
+    .icon-btn {
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      justify-content: center;
+      font-size: 18px;
+      border-radius: 12px;
+    }
+
+    /* Bottom HUD */
+    .hud-bottom {
+      position: absolute;
+      bottom: calc(14px + env(safe-area-inset-bottom));
+      left: calc(12px + env(safe-area-inset-left));
+      right: calc(12px + env(safe-area-inset-right));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .hint-bar {
+      background: rgba(15, 23, 42, 0.58);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      padding: 5px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #f1f5f9;
+      letter-spacing: 0.02em;
+      transition: opacity 0.3s ease;
+    }
+
+    .controls-dock {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      pointer-events: auto;
+      background: var(--panel-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--panel-border);
+      border-radius: 20px;
+      padding: 8px 12px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.35);
+      max-width: 100%;
+    }
+
+    .ammo-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      min-width: 82px;
+      justify-content: center;
+    }
+
+    .ammo-icon {
+      font-size: 20px;
+    }
+
+    .ammo-count {
+      font-size: 22px;
+      font-weight: 900;
+      color: #fff;
+      line-height: 1;
+    }
+
+    .ammo-count.low {
+      color: #f87171;
+      animation: pulse 0.9s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.14); }
+    }
+
+    .ball-selector {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .ball-btn {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 64px;
+      height: 58px;
+      border-radius: 14px;
+      border: 2px solid transparent;
+      background: rgba(255, 255, 255, 0.07);
+      color: #fff;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+      padding: 4px;
+    }
+
+    .ball-btn:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.15);
+      transform: translateY(-2px);
+    }
+
+    .ball-btn.active {
+      background: linear-gradient(135deg, rgba(37, 99, 235, 0.55), rgba(59, 130, 246, 0.35));
+      border-color: var(--gold);
+      box-shadow: 0 0 14px rgba(251, 191, 36, 0.38);
+    }
+
+    .ball-btn:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+    }
+
+    .ball-emoji {
+      font-size: 21px;
+      line-height: 1.1;
+    }
+
+    .ball-name {
+      font-size: 10px;
+      font-weight: 700;
+      color: #e2e8f0;
+      margin-top: 2px;
+    }
+
+    .ball-badge {
+      position: absolute;
+      top: -5px;
+      right: -5px;
+      min-width: 20px;
+      height: 20px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--gold);
+      color: #1e293b;
+      font-size: 11px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+    }
+
+    .ball-badge.inf {
+      background: #38bdf8;
+      color: #0f172a;
+    }
+
+    /* Floating Combo Popups */
+    #fx-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 15;
+    }
+
+    .float-text {
+      position: absolute;
+      font-weight: 900;
+      font-size: 24px;
+      color: #fde047;
+      text-shadow: 0 3px 0 #92400e, 0 6px 14px rgba(0, 0, 0, 0.45);
+      transform: translate(-50%, -50%);
+      animation: floatUp 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      white-space: nowrap;
+    }
+
+    .float-text.combo {
+      font-size: 30px;
+      color: #fb923c;
+      text-shadow: 0 3px 0 #7c2d12, 0 8px 18px rgba(0, 0, 0, 0.5);
+    }
+
+    .tap-ripple {
+      position: absolute;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 3px solid rgba(254, 240, 138, 0.92);
+      transform: translate(-50%, -50%) scale(0.35);
+      animation: tapRipple 0.32s ease-out forwards;
+      pointer-events: none;
+    }
+
+    @keyframes tapRipple {
+      0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.35); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(1.45); }
+    }
+
+    @keyframes floatUp {
+      0% { opacity: 0; transform: translate(-50%, -20%) scale(0.6); }
+      18% { opacity: 1; transform: translate(-50%, -55%) scale(1.12); }
+      100% { opacity: 0; transform: translate(-50%, -140%) scale(0.95); }
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 30;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+      animation: fadeIn 0.2s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 420px;
+      background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+      border: 2px solid rgba(251, 191, 36, 0.45);
+      border-radius: 24px;
+      padding: 24px 22px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      text-align: center;
+      position: relative;
+      max-height: 88vh;
+      overflow-y: auto;
+    }
+
+    .modal-title {
+      margin: 0 0 6px;
+      font-size: 26px;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      background: linear-gradient(180deg, #fef08a 0%, #f59e0b 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .modal-title.fail {
+      background: linear-gradient(180deg, #fecaca 0%, #ef4444 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .modal-sub {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .stars-row {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      margin: 12px 0 18px;
+      font-size: 42px;
+    }
+
+    .star {
+      filter: grayscale(1) opacity(0.28);
+      transform: scale(0.85);
+      transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.3s ease;
+    }
+
+    .star.earned {
+      filter: drop-shadow(0 0 12px rgba(251, 191, 36, 0.75));
+      transform: scale(1.1);
+    }
+
+    .score-breakdown {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      padding: 12px 16px;
+      margin-bottom: 18px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 6px 12px;
+      text-align: left;
+      font-size: 13px;
+    }
+
+    .score-breakdown .val {
+      font-weight: 800;
+      text-align: right;
+      color: #fde047;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .action-btn {
+      flex: 1;
+      min-width: 120px;
+      padding: 12px 16px;
+      border-radius: 14px;
+      border: none;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.15s ease;
+    }
+
+    .action-btn:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    .action-btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #fbbf24, #d97706);
+      color: #1e293b;
+      box-shadow: 0 6px 18px rgba(245, 158, 11, 0.38);
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+
+    /* Level Grid */
+    .level-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin: 14px 0 18px;
+      text-align: left;
+    }
+
+    .level-card {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 14px;
+      padding: 10px 12px;
+      cursor: pointer;
+      color: #fff;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .level-card:hover {
+      background: rgba(59, 130, 246, 0.22);
+      border-color: var(--gold);
+      transform: translateY(-2px);
+    }
+
+    .level-card.current {
+      border-color: var(--gold);
+      background: rgba(251, 191, 36, 0.14);
+    }
+
+    .level-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--gold);
+    }
+
+    .level-card-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    .level-card-stars {
+      font-size: 13px;
+      letter-spacing: 1px;
+    }
+
+    /* Toast */
+    #toast {
+      position: absolute;
+      top: 70px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(251, 191, 36, 0.5);
+      color: #fef08a;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 25;
+      white-space: nowrap;
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (max-width: 560px) {
+      .pill {
+        padding: 6px 9px;
+        font-size: 12px;
+      }
+      .level-name {
+        display: none;
+      }
+      .ball-btn {
+        width: 54px;
+        height: 52px;
+      }
+      .ball-emoji {
+        font-size: 18px;
+      }
+      .ammo-box {
+        min-width: 66px;
+        padding: 5px 8px;
+      }
+      .ammo-count {
+        font-size: 18px;
+      }
+      .hint-bar {
+        font-size: 11px;
+        padding: 4px 10px;
+      }
+      .level-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="game-canvas"></canvas>
+    <div id="fx-layer"></div>
+    <div id="toast"></div>
+
+    <!-- Top HUD -->
+    <div class="hud-top">
+      <div class="hud-group">
+        <button id="btn-levels" class="pill btn-pill" title="ステージ選択">
+          <span class="level-badge" id="hud-level-num">LV 1</span>
+          <span class="level-name" id="hud-level-name">王宮の門</span>
+          <span style="font-size:11px;opacity:0.7;">▼</span>
+        </button>
+        <div class="pill" title="残り空き缶・ペンキ缶">
+          <span style="font-size:18px;">🥫</span>
+          <div>
+            <span class="stat-label">ターゲット</span>
+            <span class="stat-val target-val" id="hud-targets">3 / 3</span>
+          </div>
+        </div>
+        <div class="pill" title="スコア">
+          <div>
+            <span class="stat-label">スコア</span>
+            <span class="stat-val" id="hud-score">0</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-group">
+        <button id="btn-random" class="pill btn-pill" title="ランダムステージを生成 (N)">🎲 ランダム</button>
+        <button id="btn-restart" class="pill btn-pill icon-btn" title="やり直す (R)">↻</button>
+        <button id="btn-mute" class="pill btn-pill icon-btn" title="サウンド切替 (M)">🔊</button>
+      </div>
+    </div>
+
+    <!-- Bottom HUD -->
+    <div class="hud-bottom">
+      <div class="hint-bar" id="hint-bar">🎯 壊したいブロックやTNTをタップ（クリック）して大砲発射！</div>
+      <div class="controls-dock">
+        <div class="ammo-box" title="残り砲弾数">
+          <span class="ammo-icon">💣</span>
+          <div>
+            <span class="stat-label">残弾</span>
+            <span class="ammo-count" id="hud-ammo">5</span>
+          </div>
+        </div>
+        <div class="ball-selector" id="ball-selector">
+          <button class="ball-btn active" data-type="iron" title="鉄球 (キー1)">
+            <span class="ball-badge inf">∞</span>
+            <span class="ball-emoji">⚫</span>
+            <span class="ball-name">鉄球</span>
+          </button>
+          <button class="ball-btn" data-type="big" title="ビッグ弾：超重量 (キー2)">
+            <span class="ball-badge" id="badge-big">1</span>
+            <span class="ball-emoji">☄️</span>
+            <span class="ball-name">ビッグ</span>
+          </button>
+          <button class="ball-btn" data-type="bomb" title="ボム弾：着弾爆発 (キー3)">
+            <span class="ball-badge" id="badge-bomb">1</span>
+            <span class="ball-emoji">💥</span>
+            <span class="ball-name">ボム</span>
+          </button>
+          <button class="ball-btn" data-type="triple" title="3連弾：広範囲拡散 (キー4)">
+            <span class="ball-badge" id="badge-triple">1</span>
+            <span class="ball-emoji">✨</span>
+            <span class="ball-name">3連弾</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Result Modal -->
+    <div id="result-modal" class="modal-backdrop">
+      <div class="modal-card">
+        <h2 class="modal-title" id="result-title">STAGE CLEAR!</h2>
+        <p class="modal-sub" id="result-sub">すべての缶を台から落としました！</p>
+        <div class="stars-row" id="result-stars">
+          <span class="star" id="star-1">⭐</span>
+          <span class="star" id="star-2">⭐</span>
+          <span class="star" id="star-3">⭐</span>
+        </div>
+        <div class="score-breakdown" id="result-breakdown">
+          <span>破壊＆コンボスコア</span><span class="val" id="res-smash-score">0</span>
+          <span>残弾ボーナス</span><span class="val" id="res-ammo-bonus">0</span>
+          <span style="font-weight:800;color:#fff;">合計スコア</span><span class="val" id="res-total-score" style="font-size:16px;">0</span>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-modal-retry" class="action-btn btn-secondary">もう一度</button>
+          <button id="btn-modal-next" class="action-btn btn-primary">次のステージへ ▶</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Level Select Modal -->
+    <div id="levels-modal" class="modal-backdrop">
+      <div class="modal-card">
+        <h2 class="modal-title">ステージ選択</h2>
+        <p class="modal-sub" id="levels-summary">獲得スター: ⭐ 0 / 30</p>
+        <div class="level-grid" id="level-grid"></div>
+        <div class="modal-actions">
+          <button id="btn-close-levels" class="action-btn btn-secondary">閉じる</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. PROCEDURAL SOUND ENGINE (Web Audio API)
+      // =========================================================================
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+          this.lastHitTime = 0;
+        }
+        init() {
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) this.ctx = new AC();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+        toggleMute() {
+          this.muted = !this.muted;
+          return this.muted;
+        }
+        playCannon(type) {
+          if (this.muted) return;
+          this.init();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+
+          // Punchy bass boom
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type === 'big' ? 'sawtooth' : 'triangle';
+          const startFreq = type === 'big' ? 115 : type === 'triple' ? 210 : 160;
+          osc.frequency.setValueAtTime(startFreq, now);
+          osc.frequency.exponentialRampToValueAtTime(32, now + (type === 'big' ? 0.34 : 0.22));
+          gain.gain.setValueAtTime(type === 'big' ? 0.42 : 0.32, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + (type === 'big' ? 0.36 : 0.24));
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.38);
+
+          // Noise burst
+          this._noise(now, 0.16, type === 'big' ? 0.28 : 0.18, 650);
+        }
+        playExplosion() {
+          if (this.muted) return;
+          this.init();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(95, now);
+          osc.frequency.exponentialRampToValueAtTime(22, now + 0.48);
+          gain.gain.setValueAtTime(0.45, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.52);
+
+          this._noise(now, 0.46, 0.38, 420);
+        }
+        playImpact(material, intensity) {
+          if (this.muted) return;
+          this.init();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          if (now - this.lastHitTime < 0.035) return;
+          this.lastHitTime = now;
+
+          const vol = Math.min(0.26, Math.max(0.04, intensity * 0.025));
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+
+          if (material === 'target') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(920 + Math.random() * 280, now);
+            osc.frequency.exponentialRampToValueAtTime(380, now + 0.08);
+            gain.gain.setValueAtTime(vol * 0.78, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.1);
+            return;
+          } else if (material === 'ice') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(1150 + Math.random() * 450, now);
+            osc.frequency.exponentialRampToValueAtTime(520, now + 0.09);
+            gain.gain.setValueAtTime(vol * 0.85, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.11);
+          } else if (material === 'stone') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(140 + Math.random() * 40, now);
+            osc.frequency.exponentialRampToValueAtTime(60, now + 0.12);
+            gain.gain.setValueAtTime(vol, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.14);
+          } else {
+            // wood / default
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(260 + Math.random() * 90, now);
+            osc.frequency.exponentialRampToValueAtTime(110, now + 0.08);
+            gain.gain.setValueAtTime(vol * 0.65, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.1);
+          }
+        }
+        playTargetClear() {
+          if (this.muted) return;
+          this.init();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const notes = [587.33, 783.99, 1046.5];
+          notes.forEach((f, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(f, now + idx * 0.06);
+            gain.gain.setValueAtTime(0.18, now + idx * 0.06);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.22);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + idx * 0.06);
+            osc.stop(now + idx * 0.06 + 0.24);
+          });
+        }
+        playVictory() {
+          if (this.muted) return;
+          this.init();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const melody = [523.25, 659.25, 783.99, 1046.5];
+          melody.forEach((f, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            const t = now + i * 0.09;
+            osc.frequency.setValueAtTime(f, t);
+            gain.gain.setValueAtTime(0.22, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.36);
+          });
+        }
+        playFail() {
+          if (this.muted) return;
+          this.init();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const notes = [330, 293.66, 246.94];
+          notes.forEach((f, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            const t = now + i * 0.13;
+            osc.frequency.setValueAtTime(f, t);
+            gain.gain.setValueAtTime(0.14, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.27);
+          });
+        }
+        _noise(startTime, duration, volume, cutoff) {
+          const bufferSize = Math.floor(this.ctx.sampleRate * duration);
+          const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+          }
+          const noise = this.ctx.createBufferSource();
+          noise.buffer = buffer;
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(cutoff, startTime);
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(volume, startTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+          noise.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          noise.start(startTime);
+        }
+      }
+
+      // =========================================================================
+      // 2. FALLBACK MINI PHYSICS (in case CANNON CDN fails to load)
+      // =========================================================================
+      const HAS_CANNON = typeof window.CANNON !== 'undefined';
+
+      function createFallbackPhysics() {
+        class Vec3 {
+          constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+          set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+          copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; }
+          vadd(v, t = new Vec3()) { t.x = this.x + v.x; t.y = this.y + v.y; t.z = this.z + v.z; return t; }
+          vsub(v, t = new Vec3()) { t.x = this.x - v.x; t.y = this.y - v.y; t.z = this.z - v.z; return t; }
+          scale(s, t = new Vec3()) { t.x = this.x * s; t.y = this.y * s; t.z = this.z * s; return t; }
+          length() { return Math.sqrt(this.x * this.x + this.y * this.y + this.z * this.z); }
+          distanceTo(v) { return Math.hypot(this.x - v.x, this.y - v.y, this.z - v.z); }
+        }
+        class Quaternion {
+          constructor() { this.x = 0; this.y = 0; this.z = 0; this.w = 1; }
+          setFromAxisAngle(axis, angle) {
+            const s = Math.sin(angle / 2);
+            this.x = axis.x * s; this.y = axis.y * s; this.z = axis.z * s; this.w = Math.cos(angle / 2);
+          }
+          copy(q) { this.x = q.x; this.y = q.y; this.z = q.z; this.w = q.w; }
+        }
+        class Body {
+          constructor(opts = {}) {
+            this.mass = opts.mass || 0;
+            this.position = new Vec3();
+            this.velocity = new Vec3();
+            this.angularVelocity = new Vec3();
+            this.quaternion = new Quaternion();
+            this.type = opts.type || (this.mass === 0 ? 2 : 1);
+            this.sleeping = false;
+            this.shapes = [];
+            this.listeners = {};
+            this.radius = 0.5;
+          }
+          addShape(s) {
+            this.shapes.push(s);
+            if (s.radius) this.radius = s.radius;
+            else if (s.halfExtents) { this.radius = Math.max(s.halfExtents.x, s.halfExtents.y, s.halfExtents.z); this.halfH = s.halfExtents.y; }
+          }
+          sleep() { this.sleeping = true; }
+          wakeUp() { this.sleeping = false; }
+          applyImpulse(imp) {
+            if (this.mass <= 0) return;
+            this.sleeping = false;
+            this.velocity.x += imp.x / this.mass;
+            this.velocity.y += imp.y / this.mass;
+            this.velocity.z += imp.z / this.mass;
+          }
+          addEventListener(ev, fn) {
+            if (!this.listeners[ev]) this.listeners[ev] = [];
+            this.listeners[ev].push(fn);
+          }
+          _emit(ev, data) {
+            (this.listeners[ev] || []).forEach(fn => fn(data));
+          }
+        }
+        Body.DYNAMIC = 1;
+        Body.STATIC = 2;
+        Body.KINEMATIC = 4;
+
+        class World {
+          constructor() {
+            this.gravity = new Vec3(0, -18, 0);
+            this.bodies = [];
+            this.solver = { iterations: 10 };
+            this.allowSleep = true;
+          }
+          addBody(b) { this.bodies.push(b); }
+          removeBody(b) { const i = this.bodies.indexOf(b); if (i >= 0) this.bodies.splice(i, 1); }
+          addContactMaterial() {}
+          step(dt) {
+            // Track static floor top y = 0 for simple resting support
+            for (const b of this.bodies) {
+              if (b.type !== Body.DYNAMIC || b.sleeping) continue;
+              if (Math.abs(b.velocity.x) > 0.02 || Math.abs(b.velocity.y) > 0.02 || Math.abs(b.velocity.z) > 0.02 || b.position.y > b.radius + 0.02) {
+                b.velocity.y += this.gravity.y * dt;
+                b.position.x += b.velocity.x * dt;
+                b.position.y += b.velocity.y * dt;
+                b.position.z += b.velocity.z * dt;
+              }
+              if (b.position.y < (b.halfH || b.radius)) {
+                b.position.y = b.halfH || b.radius;
+                if (b.velocity.y < 0) b.velocity.y = 0;
+              }
+            }
+            // Only apply impulse on real moving impacts (prevents resting stacks from exploding)
+            for (let i = 0; i < this.bodies.length; i++) {
+              for (let j = i + 1; j < this.bodies.length; j++) {
+                const a = this.bodies[i], b = this.bodies[j];
+                if (a.type !== Body.DYNAMIC && b.type !== Body.DYNAMIC) continue;
+                const d = a.position.distanceTo(b.position);
+                if (d < (a.radius + b.radius) * 0.88 && d > 0.001) {
+                  const rel = Math.hypot(a.velocity.x - b.velocity.x, a.velocity.y - b.velocity.y, a.velocity.z - b.velocity.z);
+                  if (rel < 1.2) continue;
+                  const nx = (b.position.x - a.position.x) / d;
+                  const ny = (b.position.y - a.position.y) / d;
+                  const nz = (b.position.z - a.position.z) / d;
+                  const fakeContact = { getImpactVelocityAlongNormal: () => rel };
+                  a._emit('collide', { body: b, contact: fakeContact });
+                  b._emit('collide', { body: a, contact: fakeContact });
+                  if (b.type === Body.DYNAMIC) {
+                    b.velocity.x += nx * rel * 0.65;
+                    b.velocity.y += ny * rel * 0.35 + 1.0;
+                    b.velocity.z += nz * rel * 0.65;
+                  }
+                }
+              }
+            }
+          }
+        }
+        return {
+          Vec3, Quaternion, Body, World,
+          Material: function () {},
+          ContactMaterial: function () {},
+          Box: function (he) { this.halfExtents = he; },
+          Sphere: function (r) { this.radius = r; },
+          Cylinder: function (rt, rb, h) { this.radius = Math.max(rt, rb); this.height = h; },
+          SAPBroadphase: function () {}
+        };
+      }
+
+      const PHY = HAS_CANNON ? window.CANNON : createFallbackPhysics();
+
+      // =========================================================================
+      // 3. PROCEDURAL TEXTURES FOR CRISP 3D BLOCKS
+      // =========================================================================
+      function makeBlockTexture(type) {
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 128;
+        const ctx = c.getContext('2d');
+
+        if (type === 'wood') {
+          ctx.fillStyle = '#c88a4b';
+          ctx.fillRect(0, 0, 128, 128);
+          ctx.strokeStyle = '#9a632f';
+          ctx.lineWidth = 4;
+          for (let y = 16; y < 128; y += 22) {
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(128, y); ctx.stroke();
+          }
+          ctx.strokeStyle = '#78491e';
+          ctx.lineWidth = 10;
+          ctx.strokeRect(5, 5, 118, 118);
+          ctx.beginPath(); ctx.moveTo(10, 10); ctx.lineTo(118, 118); ctx.stroke();
+        } else if (type === 'stone') {
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillRect(0, 0, 128, 128);
+          ctx.fillStyle = '#7b8ba1';
+          ctx.fillRect(4, 4, 58, 56);
+          ctx.fillRect(66, 66, 58, 58);
+          ctx.strokeStyle = '#475569';
+          ctx.lineWidth = 6;
+          ctx.strokeRect(3, 3, 122, 122);
+          ctx.beginPath(); ctx.moveTo(0, 64); ctx.lineTo(128, 64); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(64, 0); ctx.lineTo(64, 64); ctx.stroke();
+        } else if (type === 'ice') {
+          const grad = ctx.createLinearGradient(0, 0, 128, 128);
+          grad.addColorStop(0, '#e0f2fe');
+          grad.addColorStop(0.5, '#7dd3fc');
+          grad.addColorStop(1, '#38bdf8');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, 128, 128);
+          ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+          ctx.lineWidth = 6;
+          ctx.strokeRect(4, 4, 120, 120);
+          ctx.beginPath(); ctx.moveTo(18, 96); ctx.lineTo(96, 18); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(40, 112); ctx.lineTo(112, 40); ctx.stroke();
+        } else if (type === 'tnt') {
+          ctx.fillStyle = '#dc2626';
+          ctx.fillRect(0, 0, 128, 128);
+          ctx.fillStyle = '#fef3c7';
+          ctx.fillRect(0, 38, 128, 52);
+          ctx.strokeStyle = '#7f1d1d';
+          ctx.lineWidth = 10;
+          ctx.strokeRect(5, 5, 118, 118);
+          ctx.fillStyle = '#111827';
+          ctx.font = '900 36px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('TNT', 64, 65);
+        } else if (type === 'target') {
+          const grad = ctx.createLinearGradient(0, 0, 128, 128);
+          grad.addColorStop(0, '#fde047');
+          grad.addColorStop(0.5, '#f59e0b');
+          grad.addColorStop(1, '#b45309');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, 128, 128);
+          ctx.strokeStyle = '#fef9c3';
+          ctx.lineWidth = 8;
+          ctx.strokeRect(6, 6, 116, 116);
+          // Royal ruby emblem
+          ctx.fillStyle = '#e11d48';
+          ctx.beginPath();
+          ctx.moveTo(64, 24);
+          ctx.lineTo(100, 64);
+          ctx.lineTo(64, 104);
+          ctx.lineTo(28, 64);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = '#fff';
+          ctx.lineWidth = 4;
+          ctx.stroke();
+        } else if (type === 'platform') {
+          ctx.fillStyle = '#cbd5e1';
+          ctx.fillRect(0, 0, 128, 128);
+          ctx.fillStyle = '#94a3b8';
+          for (let y = 0; y < 128; y += 32) {
+            for (let x = 0; x < 128; x += 32) {
+              if (((x + y) / 32) % 2 === 0) ctx.fillRect(x, y, 32, 32);
+            }
+          }
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 4;
+          ctx.strokeRect(2, 2, 124, 124);
+        }
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.anisotropy = 4;
+        return tex;
+      }
+
+      const CAN_COLORS = [
+        { main: '#ef4444', stripe: '#fecaca', dark: '#991b1b', hex: 0xef4444 },
+        { main: '#3b82f6', stripe: '#bfdbfe', dark: '#1e40af', hex: 0x3b82f6 },
+        { main: '#22c55e', stripe: '#bbf7d0', dark: '#166534', hex: 0x22c55e },
+        { main: '#f59e0b', stripe: '#fef08a', dark: '#92400e', hex: 0xf59e0b },
+        { main: '#a855f7', stripe: '#e9d5ff', dark: '#6b21a8', hex: 0xa855f7 }
+      ];
+
+      function makeCanLabelTexture(colorIdx) {
+        const pal = CAN_COLORS[colorIdx % CAN_COLORS.length];
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = pal.main;
+        ctx.fillRect(0, 0, 256, 128);
+        // Metallic top & bottom rims
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(0, 0, 256, 14);
+        ctx.fillRect(0, 114, 256, 14);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(0, 14, 256, 5);
+        ctx.fillRect(0, 109, 256, 5);
+        // Label stripe
+        ctx.fillStyle = pal.stripe;
+        ctx.fillRect(0, 40, 256, 48);
+        ctx.fillStyle = pal.dark;
+        ctx.fillRect(0, 36, 256, 4);
+        ctx.fillRect(0, 88, 256, 4);
+        // Paint drip / star emblem
+        ctx.fillStyle = pal.dark;
+        ctx.beginPath();
+        ctx.arc(64, 64, 14, 0, Math.PI * 2);
+        ctx.arc(192, 64, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(64, 64, 6, 0, Math.PI * 2);
+        ctx.arc(192, 64, 6, 0, Math.PI * 2);
+        ctx.fill();
+        const tex = new THREE.CanvasTexture(c);
+        tex.anisotropy = 4;
+        return tex;
+      }
+
+      // =========================================================================
+      // 4. 10 HANDCRAFTED STAGES (Can Cannon!)
+      // =========================================================================
+      // Platform surface is at y = 0. Blocks specify center [x, y, z] and full size [w, h, d]
+      // =========================================================================
+      // 4. FIXED-STAGE CONSTANTS & MODULAR UNIT-GRID BUILDERS
+      // =========================================================================
+      const FIXED_PLAT_W = 10.2; // Always fixed width across all stages
+      const FIXED_PLAT_D = 3.8;  // Always fixed depth across all stages
+      const FIXED_PLAT_H = 1.2;  // Always fixed thickness
+      const FIXED_STAGE_Z = -10; // Always fixed distance from cannon
+
+      const U = 1.12;            // 1 can height (all blocks use exact multiples of U)
+      const CAN_W = 0.84;
+      const CAN_STEP = 0.90;
+      const BOARD_H = 0.44;
+      const FIXED_PLATFORM = { w: FIXED_PLAT_W, d: FIXED_PLAT_D, mode: 'static' };
+
+      function pickCanColor(col, row, scheme, shift) {
+        if (scheme === 0) return (col + shift) % 5;
+        if (scheme === 1) return (row + shift) % 5;
+        if (scheme === 2) return (col + row + shift) % 5;
+        if (scheme === 3) return ((col + row) % 2 === 0 ? shift : (shift + 2)) % 5;
+        return (col * 3 + row * 2 + shift) % 5;
+      }
+
+      function canPyramid(cx, baseY, cz, rows, stepX = CAN_STEP, h = U, w = CAN_W, colorOffset = 0, scheme = 2) {
+        const out = [];
+        for (let r = 0; r < rows; r++) {
+          const count = rows - r;
+          const y = baseY + r * h + h / 2;
+          const startX = cx - ((count - 1) * stepX) / 2;
+          for (let i = 0; i < count; i++) {
+            out.push({ t: 'target', p: [startX + i * stepX, y, cz], s: [w, h, w], c: pickCanColor(i, r, scheme, colorOffset) });
+          }
+        }
+        return out;
+      }
+
+      function canRow(cx, baseY, cz, count, stepX = CAN_STEP, h = U, w = CAN_W, colorOffset = 0, scheme = 0, rowIdx = 0) {
+        const out = [];
+        const y = baseY + h / 2;
+        const startX = cx - ((count - 1) * stepX) / 2;
+        for (let i = 0; i < count; i++) {
+          out.push({ t: 'target', p: [startX + i * stepX, y, cz], s: [w, h, w], c: pickCanColor(i, rowIdx, scheme, colorOffset) });
+        }
+        return out;
+      }
+
+      function canGridWall(cx, baseY, cz, cols, rows, stepX = CAN_STEP, h = U, w = CAN_W, colorOffset = 0, scheme = 2) {
+        const out = [];
+        for (let r = 0; r < rows; r++) {
+          out.push(...canRow(cx, baseY + r * h, cz, cols, stepX, h, w, colorOffset, scheme, r));
+        }
+        return out;
+      }
+
+      function canSteps(cx, baseY, cz, heights, stepX = CAN_STEP, colorOffset = 0, scheme = 1) {
+        const out = [];
+        const startX = cx - ((heights.length - 1) * stepX) / 2;
+        heights.forEach((cnt, colIdx) => {
+          const x = startX + colIdx * stepX;
+          for (let r = 0; r < cnt; r++) {
+            out.push({ t: 'target', p: [x, baseY + r * U + U / 2, cz], s: [CAN_W, U, CAN_W], c: pickCanColor(colIdx, r, scheme, colorOffset) });
+          }
+        });
+        return out;
+      }
+
+      const BASE_LEVELS = [
+        {
+          id: 1,
+          name: 'ペンキ缶ピラミッド',
+          ammo: 5,
+          specials: { big: 1, bomb: 1, triple: 1 },
+          platform: FIXED_PLATFORM,
+          blocks: [
+            ...canPyramid(0, 0, 0, 5, CAN_STEP, U, CAN_W, 0, 2)
+          ]
+        },
+        {
+          id: 2,
+          name: '木の棚と缶タワー',
+          ammo: 5,
+          specials: { big: 1, bomb: 1, triple: 1 },
+          platform: FIXED_PLATFORM,
+          blocks: [
+            { t: 'wood', p: [-2.8, U, 0], s: [0.85, U * 2, 1.05] },
+            { t: 'wood', p: [2.8, U, 0], s: [0.85, U * 2, 1.05] },
+            ...canRow(0, 0, 0, 4, CAN_STEP, U, CAN_W, 0, 0),
+            { t: 'wood', p: [0, U * 2 + BOARD_H / 2, 0], s: [6.8, BOARD_H, 1.2] },
+            ...canPyramid(0, U * 2 + BOARD_H, 0, 4, CAN_STEP, U, CAN_W, 2, 1)
+          ]
+        },
+        {
+          id: 3,
+          name: 'かくしTNTタワー',
+          ammo: 5,
+          specials: { big: 1, bomb: 1, triple: 1 },
+          platform: FIXED_PLATFORM,
+          blocks: [
+            { t: 'wood', p: [0, U * 0.75, 0.95], s: [1.9, U * 1.5, 0.65] },
+            ...canRow(-2.15, 0, -0.55, 3, CAN_STEP, U, CAN_W, 0, 0),
+            { t: 'tnt', p: [0, U / 2, -0.55], s: [U, U, U] },
+            ...canRow(2.15, 0, -0.55, 3, CAN_STEP, U, CAN_W, 2, 0),
+            { t: 'wood', p: [0, U + BOARD_H / 2, -0.55], s: [6.8, BOARD_H, 1.2] },
+            ...canPyramid(0, U + BOARD_H, -0.55, 4, CAN_STEP, U, CAN_W, 1, 2)
+          ]
+        },
+        {
+          id: 4,
+          name: '氷のクリスタル棚',
+          ammo: 5,
+          specials: { big: 1, bomb: 1, triple: 2 },
+          platform: FIXED_PLATFORM,
+          blocks: [
+            { t: 'ice', p: [-3.2, U, 0], s: [0.85, U * 2, 1.05] },
+            { t: 'ice', p: [3.2, U, 0], s: [0.85, U * 2, 1.05] },
+            ...canRow(0, 0, 0, 5, CAN_STEP, U, CAN_W, 0, 0),
+            { t: 'wood', p: [0, U * 2 + BOARD_H / 2, 0], s: [7.6, BOARD_H, 1.2] },
+            ...canGridWall(0, U * 2 + BOARD_H, 0, 5, 2, CAN_STEP, U, CAN_W, 2, 3),
+            { t: 'wood', p: [0, U * 4 + BOARD_H * 1.5, 0], s: [5.0, BOARD_H, 1.1] },
+            ...canPyramid(0, U * 4 + BOARD_H * 2, 0, 3, CAN_STEP, U, CAN_W, 4, 1)
+          ]
+        },
+        {
+          id: 5,
+          name: 'ツイン・缶タワー',
+          ammo: 5,
+          specials: { big: 1, bomb: 2, triple: 2 },
+          platform: FIXED_PLATFORM,
+          blocks: [
+            ...canPyramid(-2.45, 0, 0, 4, CAN_STEP, U, CAN_W, 0, 2),
+            ...canPyramid(2.45, 0, 0, 4, CAN_STEP, U, CAN_W, 2, 2),
+            { t: 'ice', p: [0, U, 0], s: [1.1, U * 2, 1.0] },
+            ...canRow(0, U * 2, 0, 1, CAN_STEP, U, CAN_W, 4, 0)
+          ]
+        },
+        {
+          id: 6,
+          name: '石壁の奥のペンキ缶',
+          ammo: 6,
+          specials: { big: 2, bomb: 2, triple: 1 },
+          platform: FIXED_PLATFORM,
+          blocks: [
+            { t: 'stone', p: [-2.1, U, 0.9], s: [1.5, U * 2, 0.7] },
+            { t: 'stone', p: [2.1, U, 0.9], s: [1.5, U * 2, 0.7] },
+            { t: 'ice', p: [0, U, 0.9], s: [1.4, U * 2, 0.7] },
+            ...canGridWall(0, 0, -0.7, 6, 2, CAN_STEP, U, CAN_W, 0, 1),
+            { t: 'wood', p: [0, U * 2 + BOARD_H / 2, -0.7], s: [6.0, BOARD_H, 1.15] },
+            ...canPyramid(0, U * 2 + BOARD_H, -0.7, 4, CAN_STEP, U, CAN_W, 3, 2)
+          ]
+        },
+        {
+          id: 7,
+          name: 'メガ缶ウォール',
+          ammo: 6,
+          specials: { big: 2, bomb: 2, triple: 2 },
+          platform: FIXED_PLATFORM,
+          blocks: [
+            ...canGridWall(0, 0, 0, 7, 2, CAN_STEP, U, CAN_W, 0, 2),
+            { t: 'tnt', p: [-2.4, U * 2.5, 0], s: [U, U, U] },
+            { t: 'wood', p: [2.4, U * 2.5, 0], s: [U, U, U] },
+            ...canRow(0, U * 2, 0, 3, CAN_STEP, U, CAN_W, 3, 0),
+            ...canPyramid(0, U * 3, 0, 3, CAN_STEP, U, CAN_W, 4, 1)
+          ]
+        },
+        {
+          id: 8,
+          name: '2段空き缶ラック',
+          ammo: 5,
+          specials: { big: 1, bomb: 2, triple: 2 },
+          platform: FIXED_PLATFORM,
+          blocks: [
+            ...canRow(0, 0, 0, 7, CAN_STEP, U, CAN_W, 0, 0),
+            { t: 'wood', p: [0, U + BOARD_H / 2, 0], s: [6.8, BOARD_H, 1.2] },
+            ...canPyramid(0, U + BOARD_H, 0, 5, CAN_STEP, U, CAN_W, 2, 3)
+          ]
+        },
+        {
+          id: 9,
+          name: '空中ブリッジ缶祭',
+          ammo: 6,
+          specials: { big: 2, bomb: 2, triple: 2 },
+          platform: FIXED_PLATFORM,
+          blocks: [
+            { t: 'wood', p: [-3.6, U, 0], s: [0.9, U * 2, 1.15] },
+            { t: 'ice', p: [0, U, 0], s: [0.9, U * 2, 1.15] },
+            { t: 'wood', p: [3.6, U, 0], s: [0.9, U * 2, 1.15] },
+            ...canRow(-1.8, 0, 0, 2, CAN_STEP, U, CAN_W, 1, 0),
+            ...canRow(1.8, 0, 0, 2, CAN_STEP, U, CAN_W, 3, 0),
+            { t: 'wood', p: [-1.85, U * 2 + BOARD_H / 2, 0], s: [3.55, BOARD_H, 1.2] },
+            { t: 'wood', p: [1.85, U * 2 + BOARD_H / 2, 0], s: [3.55, BOARD_H, 1.2] },
+            ...canPyramid(-1.85, U * 2 + BOARD_H, 0, 3, CAN_STEP, U, CAN_W, 0, 2),
+            ...canPyramid(1.85, U * 2 + BOARD_H, 0, 3, CAN_STEP, U, CAN_W, 2, 2)
+          ]
+        },
+        {
+          id: 10,
+          name: 'グランド・缶シタデル',
+          ammo: 7,
+          specials: { big: 2, bomb: 2, triple: 2 },
+          platform: FIXED_PLATFORM,
+          blocks: [
+            ...canRow(0, 0, 0.9, 6, CAN_STEP, U, CAN_W, 0, 0),
+            { t: 'stone', p: [-3.6, U, -0.7], s: [0.95, U * 2, 1.1] },
+            { t: 'stone', p: [3.6, U, -0.7], s: [0.95, U * 2, 1.1] },
+            { t: 'tnt', p: [0, U / 2, -0.7], s: [U, U, U] },
+            ...canRow(-1.9, 0, -0.7, 2, CAN_STEP, U, CAN_W, 1, 0),
+            ...canRow(1.9, 0, -0.7, 2, CAN_STEP, U, CAN_W, 3, 0),
+            { t: 'wood', p: [0, U * 2 + BOARD_H / 2, -0.7], s: [8.2, BOARD_H, 1.2] },
+            ...canPyramid(0, U * 2 + BOARD_H, -0.7, 5, CAN_STEP, U, CAN_W, 2, 2)
+          ]
+        }
+      ];
+
+      // =========================================================================
+      // 4B. FIXED-PLATFORM MODULAR PROCEDURAL STAGE GENERATOR
+      //     Every generated block strictly fits within FIXED_PLAT_W (10.2) x FIXED_PLAT_D (3.8)
+      // =========================================================================
+      let lastGenMacros = [];
+
+      function generateEndlessLevel(stageNumber) {
+        const rand = () => Math.random();
+        const rInt = (min, max) => min + Math.floor(rand() * (max - min + 1));
+        const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+
+        const colorShift = rInt(0, 4);
+        const scheme = rInt(0, 4);
+        const includeTNT = rand() < 0.28;
+        let tntUsed = false;
+
+        const macroPool = ['modular_stack', 'multi_zone', 'depth_arena', 'sculpted_cans', 'bridge_castle'];
+        const filteredPool = macroPool.filter(m => !lastGenMacros.includes(m));
+        const macro = pick(filteredPool.length ? filteredPool : macroPool);
+        lastGenMacros.push(macro);
+        if (lastGenMacros.length > 2) lastGenMacros.shift();
+
+        const blocks = [];
+
+        // Helper: build a random self-stable sub-structure strictly within maxCans * CAN_STEP width
+        const buildTopFeature = (cx, baseY, cz, maxCans) => {
+          const cap = Math.max(2, Math.min(maxCans, 6));
+          const style = rInt(0, 4);
+          if (style === 0) {
+            const rows = Math.min(cap, rInt(2, 5));
+            blocks.push(...canPyramid(cx, baseY, cz, rows, CAN_STEP, U, CAN_W, colorShift + rInt(0, 3), scheme));
+          } else if (style === 1) {
+            const cols = Math.min(cap, rInt(2, 6));
+            const rows = rInt(1, 3);
+            blocks.push(...canGridWall(cx, baseY, cz, cols, rows, CAN_STEP, U, CAN_W, colorShift + rInt(0, 3), scheme));
+          } else if (style === 2) {
+            const len = Math.min(cap, rInt(3, 6));
+            const asc = rand() < 0.5;
+            const heights = Array.from({ length: len }, (_, i) => {
+              const step = Math.min(4, Math.floor((i * 3) / Math.max(1, len - 1)) + 1);
+              return asc ? step : Math.min(4, Math.floor(((len - 1 - i) * 3) / Math.max(1, len - 1)) + 1);
+            });
+            blocks.push(...canSteps(cx, baseY, cz, heights, CAN_STEP, colorShift, scheme));
+          } else if (style === 3 && cap >= 4) {
+            const len = Math.min(cap, pick([5, 6]));
+            const isM = rand() < 0.5;
+            const heights = Array.from({ length: len }, (_, i) => {
+              const dEdge = Math.min(i, len - 1 - i);
+              if (isM) return dEdge === 0 ? 1 : dEdge === 1 ? 3 : 1 + (dEdge % 2);
+              return Math.max(1, 3 - dEdge);
+            });
+            blocks.push(...canSteps(cx, baseY, cz, heights, CAN_STEP, colorShift + 1, scheme));
+          } else {
+            const halfSpan = Math.min((cap * CAN_STEP) / 2 - 0.45, 2.0);
+            if (halfSpan >= 1.15) {
+              const mat = pick(['wood', 'ice']);
+              blocks.push({ t: mat, p: [cx - halfSpan, baseY + U / 2, cz], s: [0.8, U, 0.95] });
+              blocks.push({ t: mat, p: [cx + halfSpan, baseY + U / 2, cz], s: [0.8, U, 0.95] });
+              const innerCans = Math.max(1, Math.floor((halfSpan * 2 - 1.0) / CAN_STEP));
+              blocks.push(...canRow(cx, baseY, cz, innerCans, CAN_STEP, U, CAN_W, colorShift, scheme));
+              blocks.push({ t: 'wood', p: [cx, baseY + U + BOARD_H / 2, cz], s: [halfSpan * 2 + 0.9, BOARD_H, 1.1] });
+              blocks.push(...canPyramid(cx, baseY + U + BOARD_H, cz, Math.min(3, innerCans + 1), CAN_STEP, U, CAN_W, colorShift + 2, scheme));
+            } else {
+              blocks.push(...canPyramid(cx, baseY, cz, Math.min(cap, 3), CAN_STEP, U, CAN_W, colorShift + 2, scheme));
+            }
+          }
+        };
+
+        let title = '';
+
+        if (macro === 'modular_stack') {
+          // 2 to 3 dynamically composed vertical stories fitting strictly within |x| <= 4.3
+          const floors = rInt(2, 3);
+          let curY = 0;
+          let curSpan = rInt(26, 36) / 10; // half-width 2.6..3.6
+
+          for (let f = 0; f < floors - 1; f++) {
+            const pMat = pick(['wood', 'ice', 'stone']);
+            const fHeightUnits = pick([1, 2]);
+            const fH = U * fHeightUnits;
+            const useCenterPillar = curSpan >= 3.2 && rand() < 0.45;
+
+            blocks.push({ t: pMat, p: [-curSpan, curY + fH / 2, 0], s: [0.85, fH, 1.1] });
+            blocks.push({ t: pMat, p: [curSpan, curY + fH / 2, 0], s: [0.85, fH, 1.1] });
+
+            if (useCenterPillar) {
+              blocks.push({ t: pick(['wood', 'ice']), p: [0, curY + fH / 2, 0], s: [0.8, fH, 1.05] });
+              const sideCans = Math.max(1, Math.floor((curSpan - 1.15) / CAN_STEP));
+              blocks.push(...canRow(-curSpan / 2, curY, 0, sideCans, CAN_STEP, U, CAN_W, colorShift + f, scheme));
+              blocks.push(...canRow(curSpan / 2, curY, 0, sideCans, CAN_STEP, U, CAN_W, colorShift + f + 2, scheme));
+            } else {
+              const innerClear = curSpan * 2 - 1.15;
+              const canCnt = Math.max(2, Math.floor(innerClear / CAN_STEP));
+              if (includeTNT && !tntUsed && f === 0 && innerClear >= 3.2) {
+                tntUsed = true;
+                const sideClear = (innerClear - U - 0.3) / 2;
+                const sideCnt = Math.max(1, Math.floor(sideClear / CAN_STEP));
+                const offset = U / 2 + 0.16 + (sideCnt * CAN_STEP) / 2;
+                blocks.push({ t: 'tnt', p: [0, curY + U / 2, 0], s: [U, U, U] });
+                blocks.push(...canRow(-offset, curY, 0, sideCnt, CAN_STEP, U, CAN_W, colorShift, scheme));
+                blocks.push(...canRow(offset, curY, 0, sideCnt, CAN_STEP, U, CAN_W, colorShift + 2, scheme));
+              } else {
+                const stackRows = fHeightUnits === 2 && rand() < 0.5 ? 2 : 1;
+                blocks.push(...canGridWall(0, curY, 0, canCnt, stackRows, CAN_STEP, U, CAN_W, colorShift + f, scheme));
+              }
+            }
+
+            const boardW = Math.min(8.4, curSpan * 2 + 1.05);
+            blocks.push({ t: pick(['wood', 'ice']), p: [0, curY + fH + BOARD_H / 2, 0], s: [boardW, BOARD_H, 1.2] });
+            curY += fH + BOARD_H;
+            curSpan = Math.max(2.0, curSpan - rInt(4, 9) / 10);
+          }
+
+          const topMaxCans = Math.max(3, Math.floor((curSpan * 2 + 0.5) / CAN_STEP));
+          buildTopFeature(0, curY, 0, topMaxCans);
+          title = pick(['ランダム多層タワー', '気まぐれ缶ビル', '積み木と缶の塔', '空中缶ラック']);
+        } else if (macro === 'multi_zone') {
+          // 2 or 3 independent asymmetric structures strictly inside |x| <= 4.35
+          const zones = pick([2, 3]);
+          const centers = zones === 2 ? [-2.35, 2.35] : [-3.1, 0, 3.1];
+          const maxCans = zones === 2 ? 4 : 2;
+          const maxZoneW = zones === 2 ? 4.0 : 2.3;
+
+          centers.forEach((cx, idx) => {
+            const zType = rInt(0, 4);
+            if (zType === 0) {
+              blocks.push(...canPyramid(cx, 0, 0, zones === 2 ? rInt(3, 4) : rInt(2, 3), CAN_STEP, U, CAN_W, colorShift + idx, scheme));
+            } else if (zType === 1) {
+              const pedMat = pick(['stone', 'wood', 'ice']);
+              const pedW = Math.min(maxZoneW - 0.2, maxCans * CAN_STEP + 0.2);
+              const pedH = U * pick([1, 2]);
+              blocks.push({ t: pedMat, p: [cx, pedH / 2, 0], s: [pedW, pedH, 1.15] });
+              buildTopFeature(cx, pedH, 0, maxCans);
+            } else if (zType === 2) {
+              const cols = Math.min(maxCans, zones === 2 ? rInt(2, 4) : 2);
+              const rows = rInt(2, 4);
+              blocks.push(...canGridWall(cx, 0, 0, cols, rows, CAN_STEP, U, CAN_W, colorShift + idx, scheme));
+            } else if (zType === 3 && zones === 2) {
+              const half = 1.45;
+              const pMat = pick(['wood', 'ice']);
+              blocks.push({ t: pMat, p: [cx - half, U / 2, 0], s: [0.75, U, 1.05] });
+              blocks.push({ t: pMat, p: [cx + half, U / 2, 0], s: [0.75, U, 1.05] });
+              if (includeTNT && !tntUsed && idx === 0) {
+                tntUsed = true;
+                blocks.push({ t: 'tnt', p: [cx, U / 2, 0], s: [U, U, U] });
+              } else {
+                blocks.push(...canRow(cx, 0, 0, 2, CAN_STEP, U, CAN_W, colorShift + idx, scheme));
+              }
+              blocks.push({ t: 'wood', p: [cx, U + BOARD_H / 2, 0], s: [half * 2 + 0.9, BOARD_H, 1.15] });
+              blocks.push(...canPyramid(cx, U + BOARD_H, 0, 3, CAN_STEP, U, CAN_W, colorShift + idx + 2, scheme));
+            } else {
+              const hArr = zones === 2 ? [1, 2, 3, 4] : [1, 3];
+              if (rand() < 0.5) hArr.reverse();
+              blocks.push(...canSteps(cx, 0, 0, hArr, CAN_STEP, colorShift + idx, scheme));
+            }
+          });
+          title = zones === 2 ? pick(['ツイン・ミックス砦', '左右ちぐはぐタワー']) : pick(['トリプル缶フェス', '3連ランダム島']);
+        } else if (macro === 'depth_arena') {
+          // Two-depth layout strictly fitting within fixed FIXED_PLAT_D = 3.8 (z in [-1.5, +1.5])
+          const frontZ = 0.92;
+          const backZ = -0.72;
+
+          const frontStyle = rInt(0, 2);
+          if (frontStyle === 0) {
+            blocks.push(...canRow(0, 0, frontZ, rInt(4, 7), CAN_STEP, U, CAN_W, colorShift, scheme));
+          } else if (frontStyle === 1) {
+            const mat = pick(['stone', 'wood', 'ice']);
+            const shieldH = U * pick([1, 2]);
+            if (rand() < 0.5) {
+              blocks.push({ t: mat, p: [-2.2, shieldH / 2, frontZ], s: [1.6, shieldH, 0.7] });
+              blocks.push({ t: mat, p: [2.2, shieldH / 2, frontZ], s: [1.6, shieldH, 0.7] });
+              if (rand() < 0.5) blocks.push(...canRow(0, 0, frontZ, 2, CAN_STEP, U, CAN_W, colorShift + 1, scheme));
+            } else {
+              blocks.push({ t: mat, p: [0, shieldH / 2, frontZ], s: [2.1, shieldH, 0.7] });
+              blocks.push(...canRow(-2.4, 0, frontZ, 2, CAN_STEP, U, CAN_W, colorShift, scheme));
+              blocks.push(...canRow(2.4, 0, frontZ, 2, CAN_STEP, U, CAN_W, colorShift + 2, scheme));
+            }
+          } else {
+            blocks.push(...canPyramid(-2.2, 0, frontZ, 2, CAN_STEP, U, CAN_W, colorShift, scheme));
+            blocks.push(...canPyramid(2.2, 0, frontZ, 2, CAN_STEP, U, CAN_W, colorShift + 2, scheme));
+          }
+
+          const rearSpan = rInt(27, 35) / 10;
+          const pMat = pick(['wood', 'stone', 'ice']);
+          blocks.push({ t: pMat, p: [-rearSpan, U, backZ], s: [0.9, U * 2, 1.0] });
+          blocks.push({ t: pMat, p: [rearSpan, U, backZ], s: [0.9, U * 2, 1.0] });
+          const rearInner = rearSpan * 2 - 1.15;
+          if (includeTNT && !tntUsed && rearInner >= 3.2) {
+            tntUsed = true;
+            const sideCnt = Math.max(1, Math.floor((rearInner - U - 0.3) / 2 / CAN_STEP));
+            const off = U / 2 + 0.16 + (sideCnt * CAN_STEP) / 2;
+            blocks.push({ t: 'tnt', p: [0, U / 2, backZ], s: [U, U, U] });
+            blocks.push(...canRow(-off, 0, backZ, sideCnt, CAN_STEP, U, CAN_W, colorShift, scheme));
+            blocks.push(...canRow(off, 0, backZ, sideCnt, CAN_STEP, U, CAN_W, colorShift + 2, scheme));
+          } else {
+            const cnt = Math.max(2, Math.floor(rearInner / CAN_STEP));
+            blocks.push(...canGridWall(0, 0, backZ, cnt, pick([1, 2]), CAN_STEP, U, CAN_W, colorShift + 1, scheme));
+          }
+          blocks.push({ t: 'wood', p: [0, U * 2 + BOARD_H / 2, backZ], s: [rearSpan * 2 + 1.0, BOARD_H, 1.1] });
+          buildTopFeature(0, U * 2 + BOARD_H, backZ, Math.max(3, Math.floor((rearSpan * 2) / CAN_STEP)));
+          title = pick(['2列ディフェンス砦', '奥行き缶アリーナ', 'ガード突破チャレンジ']);
+        } else if (macro === 'sculpted_cans') {
+          // Expressive sculpted can formations strictly within 8 cans wide (7.2 <= 10.2)
+          const form = rInt(0, 4);
+          if (form === 0) {
+            const len = rInt(6, 8);
+            const phase = rand() * Math.PI * 2;
+            const heights = Array.from({ length: len }, (_, i) => 1 + Math.round((Math.sin(i * 1.1 + phase) + 1) * 1.7));
+            blocks.push(...canSteps(0, 0, 0, heights, CAN_STEP, colorShift, scheme));
+            title = 'ウェーブ缶アート';
+          } else if (form === 1) {
+            const heights = pick([[4, 4, 2, 3, 2, 4, 4], [5, 3, 2, 2, 2, 3, 5], [4, 2, 4, 2, 4, 2, 4]]);
+            blocks.push(...canSteps(0, 0, 0, heights, CAN_STEP, colorShift, scheme));
+            title = 'キャッスル缶シルエット';
+          } else if (form === 2) {
+            const rows = pick([5, 6]);
+            blocks.push(...canPyramid(0, 0, 0, rows, CAN_STEP, U, CAN_W, colorShift, scheme));
+            title = rows === 6 ? '超ビッグ缶ピラミッド' : 'パーフェクトピラミッド';
+          } else if (form === 3) {
+            const len = rInt(6, 8);
+            const asc = rand() < 0.5;
+            const heights = Array.from({ length: len }, (_, i) => {
+              const v = Math.min(5, Math.floor((i * 4) / (len - 1)) + 1);
+              return asc ? v : Math.min(5, Math.floor(((len - 1 - i) * 4) / (len - 1)) + 1);
+            });
+            blocks.push(...canSteps(0, 0, 0, heights, CAN_STEP, colorShift, scheme));
+            title = 'スロープ缶ステップ';
+          } else {
+            const cols = rInt(6, 8);
+            const rows = rInt(2, 3);
+            blocks.push(...canGridWall(0, 0, 0, cols, rows, CAN_STEP, U, CAN_W, colorShift, scheme));
+            blocks.push(...canPyramid(-1.8, rows * U, 0, 2, CAN_STEP, U, CAN_W, colorShift + 1, scheme));
+            blocks.push(...canPyramid(1.8, rows * U, 0, 2, CAN_STEP, U, CAN_W, colorShift + 3, scheme));
+            title = 'ワイド缶ウォール';
+          }
+        } else {
+          // Bridge Castle strictly inside |x| <= 4.15
+          const pMatOuter = pick(['stone', 'wood', 'ice']);
+          const pMatMid = pick(['ice', 'wood']);
+          const pH = U * pick([2, 3]);
+          blocks.push({ t: pMatOuter, p: [-3.6, pH / 2, 0], s: [0.9, pH, 1.15] });
+          blocks.push({ t: pMatMid, p: [0, pH / 2, 0], s: [0.9, pH, 1.15] });
+          blocks.push({ t: pMatOuter, p: [3.6, pH / 2, 0], s: [0.9, pH, 1.15] });
+
+          if (includeTNT && !tntUsed) {
+            tntUsed = true;
+            const tntSide = rand() < 0.5 ? -1.8 : 1.8;
+            blocks.push({ t: 'tnt', p: [tntSide, U / 2, 0], s: [U, U, U] });
+            blocks.push(...canRow(-tntSide, 0, 0, 2, CAN_STEP, U, CAN_W, colorShift, scheme));
+          } else {
+            blocks.push(...canRow(-1.8, 0, 0, 2, CAN_STEP, U, CAN_W, colorShift, scheme));
+            blocks.push(...canRow(1.8, 0, 0, 2, CAN_STEP, U, CAN_W, colorShift + 2, scheme));
+          }
+
+          blocks.push({ t: 'wood', p: [-1.85, pH + BOARD_H / 2, 0], s: [3.55, BOARD_H, 1.2] });
+          blocks.push({ t: 'wood', p: [1.85, pH + BOARD_H / 2, 0], s: [3.55, BOARD_H, 1.2] });
+          buildTopFeature(-1.85, pH + BOARD_H, 0, 3);
+          buildTopFeature(1.85, pH + BOARD_H, 0, 3);
+          title = pick(['ダブルブリッジ要塞', '空中橋とペンキ缶', 'ツインタワー・ブリッジ']);
+        }
+
+        const targetCount = blocks.filter(b => b.t === 'target').length;
+        const ammo = Math.max(5, Math.min(9, Math.ceil(targetCount / 4) + 2));
+
+        return {
+          id: stageNumber,
+          name: title,
+          endless: true,
+          ammo,
+          specials: {
+            big: rInt(1, 2),
+            bomb: rInt(1, 2),
+            triple: rInt(1, 2)
+          },
+          platform: FIXED_PLATFORM,
+          blocks
+        };
+      }
+
+      // =========================================================================
+      // 5. MAIN GAME CLASS
+      // =========================================================================
+      class CanCannonGame {
+        constructor() {
+          this.sound = new SoundEngine();
+          this.progress = this.loadProgress();
+          this.currentStageNum = 1;
+          this.randomSalt = 0;
+          this.currentLevel = BASE_LEVELS[0];
+
+          // State
+          this.score = 0;
+          this.ammoLeft = 0;
+          this.specialsLeft = { big: 0, bomb: 0, triple: 0 };
+          this.selectedBall = 'iron';
+          this.totalTargets = 0;
+          this.clearedTargets = 0;
+          this.gameState = 'playing'; // playing | win | fail | modal
+          this.settleTimer = 0;
+          this.outOfAmmoTimer = 0;
+          this.lastTargetDropTime = 0;
+          this.comboCount = 0;
+          this.comboTimer = 0;
+          this.shotCooldown = 0;
+          this.physicsAccumulator = 0;
+          this.levelAge = 0;
+
+          // Camera & Aiming
+          this.camOrbit = 0; // radians around Y
+          this.targetCamOrbit = 0;
+          this.shakeAmount = 0;
+          this.aimYaw = 0;
+          this.aimPitch = 0.24;
+          this.isDragging = false;
+          this.cannonRecoil = 0;
+          this.elapsedTime = 0;
+
+          // Scene collections
+          this.blocks = [];
+          this.projectiles = [];
+          this.particles = [];
+          this.pendingDestroy = new Set();
+          this.pendingDetonate = new Set();
+          this.stageGen = 0;
+          this.platformBody = null;
+          this.platformMesh = null;
+          this.stageZ = FIXED_STAGE_Z;
+          this.platformMode = 'static';
+          this.platformW = FIXED_PLAT_W;
+          this.platformD = FIXED_PLAT_D;
+          this.platformSpeed = 0;
+          this.platformAmp = 0;
+          this.outOfAmmoTimer = 0;
+          this.platformPrevPos = new THREE.Vector3();
+
+          // Materials & textures
+          this.textures = {
+            wood: makeBlockTexture('wood'),
+            stone: makeBlockTexture('stone'),
+            ice: makeBlockTexture('ice'),
+            tnt: makeBlockTexture('tnt'),
+            target: makeBlockTexture('target'),
+            platform: makeBlockTexture('platform')
+          };
+          this.canTextures = CAN_COLORS.map((_, i) => makeCanLabelTexture(i));
+
+          this.initThree();
+          this.initCannonMesh();
+          this.bindDOM();
+          this.bindInput();
+          this.loadStage(1);
+
+          this.lastTime = performance.now();
+          this.rafId = requestAnimationFrame(this.loop.bind(this));
+        }
+
+        loadProgress() {
+          try {
+            const raw = localStorage.getItem('can_cannon_3d_progress_v1');
+            if (raw) return JSON.parse(raw);
+          } catch (e) {}
+          return { stars: {} };
+        }
+
+        saveProgress() {
+          try {
+            localStorage.setItem('can_cannon_3d_progress_v1', JSON.stringify(this.progress));
+          } catch (e) {}
+        }
+
+        initThree() {
+          const canvas = document.getElementById('game-canvas');
+          this.canvas = canvas;
+          this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+          this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          this.renderer.shadowMap.enabled = true;
+          this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+          this.scene = new THREE.Scene();
+          this.scene.fog = new THREE.Fog(0xbae6fd, 35, 95);
+
+          this.camera = new THREE.PerspectiveCamera(46, 1, 0.5, 160);
+          this.resize();
+
+          // Lighting
+          const hemi = new THREE.HemisphereLight(0xffffff, 0x60a5fa, 0.58);
+          hemi.position.set(0, 30, 0);
+          this.scene.add(hemi);
+
+          const dir = new THREE.DirectionalLight(0xfffbeb, 0.92);
+          dir.position.set(14, 28, 18);
+          dir.castShadow = true;
+          dir.shadow.mapSize.width = 1024;
+          dir.shadow.mapSize.height = 1024;
+          dir.shadow.camera.near = 4;
+          dir.shadow.camera.far = 70;
+          const d = 16;
+          dir.shadow.camera.left = -d;
+          dir.shadow.camera.right = d;
+          dir.shadow.camera.top = d;
+          dir.shadow.camera.bottom = -d;
+          this.scene.add(dir);
+
+          // Decorative background clouds & distant floating islands
+          this.clouds = [];
+          const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
+          for (let i = 0; i < 9; i++) {
+            const g = new THREE.Group();
+            const r1 = 1.6 + Math.random() * 1.4;
+            const m1 = new THREE.Mesh(new THREE.SphereGeometry(r1, 10, 8), cloudMat);
+            const m2 = new THREE.Mesh(new THREE.SphereGeometry(r1 * 0.75, 10, 8), cloudMat);
+            m2.position.set(r1 * 0.8, -0.2, 0);
+            const m3 = new THREE.Mesh(new THREE.SphereGeometry(r1 * 0.7, 10, 8), cloudMat);
+            m3.position.set(-r1 * 0.75, -0.25, 0.2);
+            g.add(m1, m2, m3);
+            g.position.set((Math.random() - 0.5) * 65, 8 + Math.random() * 14, -18 - Math.random() * 26);
+            this.scene.add(g);
+            this.clouds.push({ mesh: g, speed: 0.35 + Math.random() * 0.45 });
+          }
+
+          // Distant sea plane far below
+          const seaGeo = new THREE.PlaneGeometry(240, 240);
+          const seaMat = new THREE.MeshLambertMaterial({ color: 0x0284c7, transparent: true, opacity: 0.55 });
+          const sea = new THREE.Mesh(seaGeo, seaMat);
+          sea.rotation.x = -Math.PI / 2;
+          sea.position.y = -11;
+          this.scene.add(sea);
+        }
+
+        initCannonMesh() {
+          this.cannonBasePos = new THREE.Vector3(0, 2.35, 13.6);
+          this.cannonRoot = new THREE.Group();
+          this.cannonRoot.position.copy(this.cannonBasePos);
+          this.scene.add(this.cannonRoot);
+
+          // Pedestal carriage
+          const pedGeo = new THREE.CylinderGeometry(1.05, 1.35, 1.0, 16);
+          const pedMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, metalness: 0.35, roughness: 0.5 });
+          const ped = new THREE.Mesh(pedGeo, pedMat);
+          ped.position.y = -0.6;
+          ped.castShadow = true;
+          this.cannonRoot.add(ped);
+
+          // Gold trim ring
+          const ringGeo = new THREE.TorusGeometry(1.08, 0.12, 10, 24);
+          const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.75, roughness: 0.25 });
+          const ring = new THREE.Mesh(ringGeo, goldMat);
+          ring.rotation.x = Math.PI / 2;
+          ring.position.y = -0.15;
+          this.cannonRoot.add(ring);
+
+          // Yaw pivot
+          this.cannonYawGroup = new THREE.Group();
+          this.cannonRoot.add(this.cannonYawGroup);
+
+          // Wheels
+          const wheelGeo = new THREE.CylinderGeometry(0.62, 0.62, 0.24, 16);
+          const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.75 });
+          const wL = new THREE.Mesh(wheelGeo, woodMat);
+          wL.rotation.z = Math.PI / 2;
+          wL.position.set(-0.95, -0.35, 0);
+          const wR = wL.clone();
+          wR.position.x = 0.95;
+          this.cannonYawGroup.add(wL, wR);
+
+          // Pitch pivot
+          this.cannonPitchGroup = new THREE.Group();
+          this.cannonPitchGroup.position.set(0, 0.15, 0);
+          this.cannonYawGroup.add(this.cannonPitchGroup);
+
+          // Barrel group (for recoil)
+          this.barrelGroup = new THREE.Group();
+          this.cannonPitchGroup.add(this.barrelGroup);
+
+          const barrelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.75, roughness: 0.28 });
+          const barrelGeo = new THREE.CylinderGeometry(0.42, 0.64, 3.0, 20);
+          const barrel = new THREE.Mesh(barrelGeo, barrelMat);
+          barrel.rotation.x = Math.PI / 2;
+          barrel.position.z = -0.9;
+          barrel.castShadow = true;
+          this.barrelGroup.add(barrel);
+
+          // Breech sphere
+          const breech = new THREE.Mesh(new THREE.SphereGeometry(0.64, 16, 12), barrelMat);
+          breech.position.z = 0.6;
+          this.barrelGroup.add(breech);
+
+          // Gold muzzle ring
+          const muzzleRing = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.1, 10, 20), goldMat);
+          muzzleRing.position.z = -2.35;
+          this.barrelGroup.add(muzzleRing);
+
+          // Mid gold band
+          const midBand = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.08, 10, 20), goldMat);
+          midBand.position.z = -0.7;
+          this.barrelGroup.add(midBand);
+        }
+
+
+
+        initPhysicsWorld() {
+          this.world = new PHY.World();
+          this.world.gravity.set(0, -18, 0);
+          if (HAS_CANNON) {
+            this.world.broadphase = new PHY.SAPBroadphase(this.world);
+            this.world.solver.iterations = 24;
+            this.world.allowSleep = false;
+          }
+
+          this.matDefault = new PHY.Material('default');
+          this.matIce = new PHY.Material('ice');
+          this.matBall = new PHY.Material('ball');
+
+          this.world.addContactMaterial(new PHY.ContactMaterial(this.matDefault, this.matDefault, {
+            friction: 0.85,
+            restitution: 0.01,
+            contactEquationStiffness: 1e6,
+            contactEquationRelaxation: 4
+          }));
+          this.world.addContactMaterial(new PHY.ContactMaterial(this.matIce, this.matDefault, {
+            friction: 0.25,
+            restitution: 0.15
+          }));
+          this.world.addContactMaterial(new PHY.ContactMaterial(this.matBall, this.matDefault, {
+            friction: 0.4,
+            restitution: 0.35
+          }));
+        }
+
+        clearStage() {
+          for (const b of this.blocks) {
+            this.scene.remove(b.mesh);
+            if (this.world) this.world.removeBody(b.body);
+          }
+          for (const p of this.projectiles) {
+            this.scene.remove(p.mesh);
+            if (this.world) this.world.removeBody(p.body);
+          }
+          for (const pt of this.particles) {
+            this.scene.remove(pt.mesh);
+          }
+          if (this.platformMesh) this.scene.remove(this.platformMesh);
+          if (this.platformBody && this.world) this.world.removeBody(this.platformBody);
+
+          this.blocks = [];
+          this.projectiles = [];
+          this.particles = [];
+          this.pendingDestroy.clear();
+          this.pendingDetonate.clear();
+          this.stageGen++;
+          this.platformMesh = null;
+          this.platformBody = null;
+        }
+
+        loadStage(stageNum, useFreshRandom = false) {
+          this.clearStage();
+          this.initPhysicsWorld();
+
+          const isRetrySame = (!useFreshRandom && this.currentLevel && this.currentLevel.id === stageNum && this.currentLevel.endless);
+          this.currentStageNum = Math.max(1, stageNum);
+
+          let lvl;
+          if (isRetrySame) {
+            lvl = this.currentLevel;
+          } else if (!useFreshRandom && this.currentStageNum >= 1 && this.currentStageNum <= BASE_LEVELS.length) {
+            this.randomSalt = 0;
+            lvl = BASE_LEVELS[this.currentStageNum - 1];
+          } else {
+            this.randomSalt++;
+            lvl = generateEndlessLevel(this.currentStageNum);
+          }
+          this.currentLevel = lvl;
+
+          this.score = 0;
+          this.ammoLeft = lvl.ammo;
+          this.specialsLeft = { ...lvl.specials };
+          this.selectedBall = 'iron';
+          this.totalTargets = 0;
+          this.clearedTargets = 0;
+          this.gameState = 'playing';
+          this.settleTimer = 0;
+          this.outOfAmmoTimer = 0;
+          this.lastTargetDropTime = 0;
+          this.comboCount = 0;
+          this.comboTimer = 0;
+          this.elapsedTime = 0;
+          this.levelAge = 0;
+          this.physicsAccumulator = 0;
+          this.hasFiredOnce = false;
+          this.targetCamOrbit = 0;
+
+          // Build Platform
+          const pw = FIXED_PLAT_W;
+          const pd = FIXED_PLAT_D;
+          this.platformW = pw;
+          this.platformD = pd;
+          const ph = FIXED_PLAT_H;
+          this.platformMode = lvl.platform.mode || 'static';
+          this.platformSpeed = lvl.platform.speed || 0;
+          this.platformAmp = lvl.platform.amp || 0;
+
+          const platGroup = new THREE.Group();
+          const topGeo = new THREE.BoxGeometry(pw, ph, pd);
+          const topMat = new THREE.MeshStandardMaterial({
+            map: this.textures.platform,
+            roughness: 0.65,
+            metalness: 0.08
+          });
+          const topMesh = new THREE.Mesh(topGeo, topMat);
+          topMesh.receiveShadow = true;
+          topMesh.castShadow = true;
+          platGroup.add(topMesh);
+
+          // Straight vertical support pillar
+          const underGeo = new THREE.CylinderGeometry(1.15, 1.15, 16, 16);
+          const underMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.78 });
+          const underMesh = new THREE.Mesh(underGeo, underMat);
+          underMesh.position.y = -ph / 2 - 8;
+          platGroup.add(underMesh);
+
+          // Gold border trim
+          const borderGeo = new THREE.BoxGeometry(pw + 0.25, 0.24, pd + 0.25);
+          const borderMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.6, roughness: 0.35 });
+          const borderMesh = new THREE.Mesh(borderGeo, borderMat);
+          borderMesh.position.y = ph / 2 - 0.14;
+          platGroup.add(borderMesh);
+
+          platGroup.position.set(0, -ph / 2, this.stageZ);
+          this.scene.add(platGroup);
+          this.platformMesh = platGroup;
+
+          const platBody = new PHY.Body({
+            mass: 0,
+            type: this.platformMode === 'static' ? PHY.Body.STATIC : PHY.Body.KINEMATIC,
+            material: this.matDefault
+          });
+          platBody.addShape(new PHY.Box(new PHY.Vec3(pw / 2, ph / 2, pd / 2)));
+          platBody.position.set(0, -ph / 2, this.stageZ);
+          this.world.addBody(platBody);
+          this.platformBody = platBody;
+          this.platformPrevPos.set(0, -ph / 2, this.stageZ);
+
+          // Build Blocks
+          for (const def of lvl.blocks) {
+            this.createBlock(def);
+          }
+
+          this.closeAllModals();
+          this.updateHUD();
+          this.updateAimVisuals();
+          this.showToast(`${lvl.endless ? '🎲 ' : ''}STAGE ${lvl.id}: ${lvl.name}`);
+        }
+
+        createBlock(def) {
+          const [x, y, rawZ] = def.p;
+          const z = rawZ + this.stageZ;
+          const [w, h, d] = def.s;
+          const type = def.t;
+
+          let mass = w * h * d * 1.1;
+          let matOpts = { map: this.textures[type], roughness: 0.55, metalness: 0.08 };
+          let phyMat = this.matDefault;
+          let hp = 12;
+
+          if (type === 'stone') {
+            mass = w * h * d * 2.8;
+            matOpts.roughness = 0.82;
+            hp = 30;
+          } else if (type === 'ice') {
+            mass = w * h * d * 0.7;
+            matOpts.transparent = true;
+            matOpts.opacity = 0.84;
+            matOpts.roughness = 0.15;
+            matOpts.metalness = 0.2;
+            phyMat = this.matIce;
+            hp = 5;
+          } else if (type === 'tnt') {
+            mass = w * h * d * 1.0;
+            hp = 4;
+          } else if (type === 'target') {
+            mass = 0.85;
+            hp = 14;
+            this.totalTargets++;
+          }
+
+          let mesh;
+          let canColorHex = 0xfde047;
+          if (type === 'target') {
+            const cIdx = (typeof def.c === 'number') ? def.c : Math.floor(Math.random() * CAN_COLORS.length);
+            canColorHex = CAN_COLORS[cIdx % CAN_COLORS.length].hex;
+            const radius = w * 0.5;
+            const geo = new THREE.CylinderGeometry(radius, radius, h, 18);
+            const sideMat = new THREE.MeshStandardMaterial({
+              map: this.canTextures[cIdx % this.canTextures.length],
+              metalness: 0.35,
+              roughness: 0.28
+            });
+            const capMat = new THREE.MeshStandardMaterial({
+              color: 0xe2e8f0,
+              metalness: 0.78,
+              roughness: 0.22
+            });
+            mesh = new THREE.Mesh(geo, [sideMat, capMat, capMat]);
+            // Subtle metallic top rim ring
+            const rim = new THREE.Mesh(
+              new THREE.TorusGeometry(radius * 0.94, 0.035, 8, 18),
+              capMat
+            );
+            rim.rotation.x = Math.PI / 2;
+            rim.position.y = h * 0.5;
+            mesh.add(rim);
+          } else {
+            const geo = new THREE.BoxGeometry(w, h, d);
+            const mat = new THREE.MeshStandardMaterial(matOpts);
+            mesh = new THREE.Mesh(geo, mat);
+          }
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          mesh.position.set(x, y, z);
+
+          this.scene.add(mesh);
+
+          const body = new PHY.Body({
+            mass,
+            material: phyMat,
+            linearDamping: 0.12,
+            angularDamping: 0.28
+          });
+          body.addShape(new PHY.Box(new PHY.Vec3(w / 2, h / 2, d / 2)));
+          body.position.set(x, y, z);
+
+          // Keep every block & target continuously simulated (no sleep)
+
+          const blockObj = {
+            type,
+            mesh,
+            body,
+            startPos: new THREE.Vector3(x, y, z),
+            size: { w, h, d },
+            hp,
+            alive: true,
+            detonated: false,
+            hitFlash: 0,
+            canColorHex,
+            tippedTimer: 0
+          };
+
+          body.addEventListener('collide', (e) => {
+            if (!blockObj.alive || this.levelAge < 0.35) return;
+            let impact = 0;
+            if (e && e.contact && typeof e.contact.getImpactVelocityAlongNormal === 'function') {
+              impact = Math.abs(e.contact.getImpactVelocityAlongNormal());
+            }
+            if (impact > 2.2) {
+              this.sound.playImpact(type, impact);
+            }
+            if (type === 'tnt' && impact > 4.2 && !blockObj.detonated) {
+              this.pendingDetonate.add(blockObj);
+            } else if (type === 'ice' && impact > 6.5) {
+              this.pendingDestroy.add(blockObj);
+            } else if (type === 'wood' && impact > 14.5) {
+              this.pendingDestroy.add(blockObj);
+            } else if (type === 'target' && impact > 16.5) {
+              this.pendingDestroy.add(blockObj);
+            }
+          });
+
+          this.world.addBody(body);
+          this.blocks.push(blockObj);
+        }
+
+        // =========================================================================
+        // 6. FIRING & SPECIAL CANNONBALLS (Direct Tap-to-Target)
+        // =========================================================================
+        computeBallisticVelocity(muzzle, targetPos, speed) {
+          const dist = Math.max(3, muzzle.distanceTo(targetPos));
+          const flightT = Math.max(0.18, Math.min(0.82, dist / speed));
+          const vx = (targetPos.x - muzzle.x) / flightT;
+          const vz = (targetPos.z - muzzle.z) / flightT;
+          const vy = (targetPos.y - muzzle.y + 0.5 * 18 * flightT * flightT) / flightT;
+          return new THREE.Vector3(vx, vy, vz);
+        }
+
+        getMuzzleWorldPos() {
+          const dir = new THREE.Vector3(
+            Math.sin(this.aimYaw) * Math.cos(this.aimPitch),
+            Math.sin(this.aimPitch),
+            -Math.cos(this.aimYaw) * Math.cos(this.aimPitch)
+          );
+          return new THREE.Vector3(
+            this.cannonBasePos.x + dir.x * 2.4,
+            this.cannonBasePos.y + 0.15 + dir.y * 2.4,
+            this.cannonBasePos.z + dir.z * 2.4
+          );
+        }
+
+        resolveTapTarget(clientX, clientY) {
+          const rect = this.canvas.getBoundingClientRect();
+          const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+          const ny = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+          const raycaster = new THREE.Raycaster();
+          raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
+
+          // 1. Prioritize direct hits on blocks (recursive for crown decorations)
+          const blockMeshes = this.blocks.filter(b => b.alive).map(b => b.mesh);
+          const blockHits = raycaster.intersectObjects(blockMeshes, true);
+          if (blockHits.length > 0) {
+            return blockHits[0].point.clone();
+          }
+
+          // 2. Next, check platform surface
+          if (this.platformMesh) {
+            const platHits = raycaster.intersectObject(this.platformMesh, true);
+            if (platHits.length > 0) {
+              return platHits[0].point.clone();
+            }
+          }
+
+          // 3. Fallback: vertical plane at stageZ
+          const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -this.stageZ);
+          const hit = new THREE.Vector3(0, 3.0, this.stageZ);
+          raycaster.ray.intersectPlane(plane, hit);
+          hit.x = Math.max(-10, Math.min(10, hit.x));
+          hit.y = Math.max(0.2, Math.min(13, hit.y));
+          return hit;
+        }
+
+        spawnTapRipple(clientX, clientY) {
+          const rect = this.canvas.getBoundingClientRect();
+          const el = document.createElement('div');
+          el.className = 'tap-ripple';
+          el.style.left = `${clientX - rect.left}px`;
+          el.style.top = `${clientY - rect.top}px`;
+          document.getElementById('fx-layer').appendChild(el);
+          setTimeout(() => el.remove(), 350);
+        }
+
+        fireAtTarget(targetPos) {
+          if (this.gameState !== 'playing') return;
+          if (this.ammoLeft <= 0 || this.shotCooldown > 0) return;
+
+          this.sound.init();
+          const type = this.selectedBall;
+          if (type !== 'iron' && this.specialsLeft[type] <= 0) {
+            this.selectedBall = 'iron';
+          }
+          const activeType = this.selectedBall;
+
+          // Snap cannon toward tapped 3D point
+          const dx = targetPos.x - this.cannonBasePos.x;
+          const dz = this.cannonBasePos.z - targetPos.z;
+          const horizDist = Math.max(1, Math.hypot(dx, dz));
+          this.aimYaw = Math.max(-0.78, Math.min(0.78, Math.atan2(dx, dz)));
+          const dy = targetPos.y - (this.cannonBasePos.y + 0.15);
+          this.aimPitch = Math.max(-0.15, Math.min(0.78, Math.atan2(dy, horizDist) + 0.08));
+          this.updateAimVisuals();
+
+          this.hasFiredOnce = true;
+          this.ammoLeft--;
+          if (activeType !== 'iron') {
+            this.specialsLeft[activeType]--;
+          }
+          this.shotCooldown = 0.1;
+          this.settleTimer = 0;
+          this.outOfAmmoTimer = 0;
+          this.lastTargetDropTime = 0;
+          this.cannonRecoil = 0.65;
+          this.shakeAmount = Math.max(this.shakeAmount, activeType === 'big' ? 0.38 : 0.16);
+
+          this.sound.playCannon(activeType);
+
+          const muzzle = this.getMuzzleWorldPos();
+          this.spawnExplosionParticles(muzzle, 0xfef08a, 10, 4.5);
+
+          const speed = activeType === 'big' ? 40 : 48;
+
+          if (activeType === 'triple') {
+            // Spawn side-by-side with clearance > diameter (0.95 > 0.42 * 2) so balls never collide at launch
+            // and aim at 3 adjacent cans (can spacing is ~0.94)
+            [-0.95, 0, 0.95].forEach((spreadX) => {
+              const spawnPos = muzzle.clone();
+              spawnPos.x += spreadX;
+              const offsetTarget = targetPos.clone();
+              offsetTarget.x += spreadX;
+              const vel = this.computeBallisticVelocity(spawnPos, offsetTarget, speed);
+              this.spawnProjectile('iron', spawnPos, vel, 0.42, 6.8);
+            });
+          } else if (activeType === 'big') {
+            const vel = this.computeBallisticVelocity(muzzle, targetPos, speed);
+            this.spawnProjectile('big', muzzle, vel, 1.05, 24);
+          } else if (activeType === 'bomb') {
+            const vel = this.computeBallisticVelocity(muzzle, targetPos, speed);
+            this.spawnProjectile('bomb', muzzle, vel, 0.62, 7.0);
+          } else {
+            const vel = this.computeBallisticVelocity(muzzle, targetPos, speed);
+            this.spawnProjectile('iron', muzzle, vel, 0.56, 7.5);
+          }
+
+          // Auto-fallback to iron if special ran out
+          if (this.selectedBall !== 'iron' && this.specialsLeft[this.selectedBall] <= 0) {
+            this.selectedBall = 'iron';
+          }
+
+          document.getElementById('hint-bar').style.opacity = '0.55';
+          this.updateHUD();
+        }
+
+        spawnProjectile(type, pos, vel, radius, mass) {
+          let color = 0x1e293b;
+          let emissive = 0x000000;
+          if (type === 'big') { color = 0xd97706; emissive = 0x7c2d12; }
+          if (type === 'bomb') { color = 0xdc2626; emissive = 0x991b1b; }
+
+          const mesh = new THREE.Mesh(
+            new THREE.SphereGeometry(radius, 18, 14),
+            new THREE.MeshStandardMaterial({
+              color,
+              metalness: 0.72,
+              roughness: 0.25,
+              emissive,
+              emissiveIntensity: type === 'bomb' ? 0.55 : 0.25
+            })
+          );
+          mesh.castShadow = true;
+          mesh.position.copy(pos);
+          this.scene.add(mesh);
+
+          const body = new PHY.Body({
+            mass,
+            material: this.matBall,
+            linearDamping: 0.01
+          });
+          body.addShape(new PHY.Sphere(radius));
+          body.position.set(pos.x, pos.y, pos.z);
+          body.velocity.set(vel.x, vel.y, vel.z);
+
+          const proj = {
+            type,
+            mesh,
+            body,
+            age: 0,
+            fuse: type === 'bomb' ? -1 : -99,
+            alive: true
+          };
+
+          if (type === 'bomb') {
+            body.addEventListener('collide', () => {
+              if (proj.fuse < 0 && proj.alive) {
+                proj.fuse = 0.22;
+              }
+            });
+          }
+
+          this.world.addBody(body);
+          this.projectiles.push(proj);
+        }
+
+        // =========================================================================
+        // 7. EXPLOSIONS, DESTRUCTION & COMBO SCORING
+        // =========================================================================
+        detonateTNT(blockObj) {
+          if (blockObj.detonated) return;
+          blockObj.detonated = true;
+          const pos = new THREE.Vector3(blockObj.body.position.x, blockObj.body.position.y, blockObj.body.position.z);
+          this.destroyBlock(blockObj, true);
+          this.triggerBlast(pos, 6.2, 46);
+        }
+
+        triggerBlast(center, radius, power) {
+          this.sound.playExplosion();
+          this.shakeAmount = Math.max(this.shakeAmount, 0.58);
+          this.spawnExplosionParticles(center, 0xf97316, 26, 13);
+          this.spawnExplosionParticles(center, 0xfef08a, 14, 9);
+
+          // Flash sphere
+          const flash = new THREE.Mesh(
+            new THREE.SphereGeometry(radius * 0.45, 14, 12),
+            new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.85 })
+          );
+          flash.position.copy(center);
+          this.scene.add(flash);
+          this.particles.push({
+            mesh: flash,
+            vel: new THREE.Vector3(0, 0, 0),
+            life: 0.22,
+            maxLife: 0.22,
+            isFlash: true
+          });
+
+          for (const b of this.blocks) {
+            if (!b.alive) continue;
+            const bp = new THREE.Vector3(b.body.position.x, b.body.position.y, b.body.position.z);
+            const dist = bp.distanceTo(center);
+            if (dist < radius) {
+              b.body.wakeUp();
+              const falloff = 1 - dist / radius;
+              const dir = bp.sub(center).normalize();
+              if (dir.lengthSq() < 0.001) dir.set(0, 1, 0);
+              dir.y += 0.55;
+              dir.normalize();
+              const imp = power * falloff * Math.max(1, b.body.mass * 0.45);
+              b.body.applyImpulse(
+                new PHY.Vec3(dir.x * imp, dir.y * imp, dir.z * imp),
+                b.body.position
+              );
+              if (b.type === 'tnt' && !b.detonated && dist < radius * 0.78) {
+                const gen = this.stageGen;
+                setTimeout(() => {
+                  if (gen === this.stageGen && b.alive && !b.detonated) {
+                    this.pendingDetonate.add(b);
+                  }
+                }, 90);
+              } else if (b.type === 'ice' && falloff > 0.35) {
+                this.pendingDestroy.add(b);
+              }
+            }
+          }
+        }
+
+        destroyBlock(b, shatter) {
+          if (!b.alive) return;
+          b.alive = false;
+          const pos = new THREE.Vector3(b.body.position.x, b.body.position.y, b.body.position.z);
+
+          this.scene.remove(b.mesh);
+          this.world.removeBody(b.body);
+
+          // Combo & Score
+          this.comboCount++;
+          this.comboTimer = 1.4;
+          const basePts = b.type === 'target' ? 500 : b.type === 'tnt' ? 250 : b.type === 'stone' ? 150 : 100;
+          const gained = basePts + Math.min(400, (this.comboCount - 1) * 50);
+          this.score += gained;
+
+          if (b.type === 'target') {
+            this.clearedTargets++;
+            this.lastTargetDropTime = this.outOfAmmoTimer;
+            this.sound.playTargetClear();
+            this.spawnExplosionParticles(pos, b.canColorHex || 0xfde047, 14, 8.5);
+            this.spawnFloatingText(pos, `🥫 +${gained}`, true);
+          } else if (shatter) {
+            const color = b.type === 'ice' ? 0x7dd3fc : b.type === 'tnt' ? 0xef4444 : b.type === 'stone' ? 0x94a3b8 : 0xd97706;
+            this.spawnExplosionParticles(pos, color, 12, 7.5);
+            if (this.comboCount >= 3 && this.comboCount % 2 === 1) {
+              this.spawnFloatingText(pos, `SMASH x${this.comboCount}!`, true);
+            }
+          }
+
+          this.updateHUD();
+        }
+
+        spawnExplosionParticles(pos, colorHex, count, speed) {
+          const geo = new THREE.BoxGeometry(0.28, 0.28, 0.28);
+          for (let i = 0; i < count; i++) {
+            const mat = new THREE.MeshLambertMaterial({ color: colorHex, transparent: true, opacity: 1 });
+            const m = new THREE.Mesh(geo, mat);
+            m.position.copy(pos);
+            this.scene.add(m);
+            const theta = Math.random() * Math.PI * 2;
+            const phi = Math.random() * Math.PI;
+            const spd = speed * (0.4 + Math.random() * 0.8);
+            this.particles.push({
+              mesh: m,
+              vel: new THREE.Vector3(
+                Math.sin(phi) * Math.cos(theta) * spd,
+                Math.abs(Math.cos(phi)) * spd + 2.5,
+                Math.sin(phi) * Math.sin(theta) * spd
+              ),
+              life: 0.55 + Math.random() * 0.4,
+              maxLife: 0.95,
+              isFlash: false
+            });
+          }
+        }
+
+        spawnFloatingText(worldPos, text, isCombo) {
+          const v = worldPos.clone().project(this.camera);
+          if (v.z > 1) return;
+          const x = (v.x * 0.5 + 0.5) * this.canvas.clientWidth;
+          const y = (-v.y * 0.5 + 0.5) * this.canvas.clientHeight;
+          const el = document.createElement('div');
+          el.className = 'float-text' + (isCombo ? ' combo' : '');
+          el.textContent = text;
+          el.style.left = `${x}px`;
+          el.style.top = `${y}px`;
+          const layer = document.getElementById('fx-layer');
+          layer.appendChild(el);
+          setTimeout(() => el.remove(), 1100);
+        }
+
+        // =========================================================================
+        // 8. TAP-TO-FIRE INPUT HANDLING (MOUSE + TOUCH + KEYBOARD)
+        // =========================================================================
+        updateAimVisuals() {
+          this.cannonYawGroup.rotation.y = -this.aimYaw;
+          this.cannonPitchGroup.rotation.x = this.aimPitch;
+          this.barrelGroup.position.z = this.cannonRecoil;
+        }
+
+        bindInput() {
+          const canvas = this.canvas;
+
+          canvas.addEventListener('pointerdown', (e) => {
+            if (this.gameState !== 'playing') return;
+            this.sound.init();
+            const targetPos = this.resolveTapTarget(e.clientX, e.clientY);
+            this.spawnTapRipple(e.clientX, e.clientY);
+            this.fireAtTarget(targetPos);
+          });
+
+          window.addEventListener('keydown', (e) => {
+            if (this.gameState === 'modal') {
+              if (e.key === 'Escape') this.closeAllModals();
+              return;
+            }
+            if (e.key === '1') this.selectBall('iron');
+            else if (e.key === '2') this.selectBall('big');
+            else if (e.key === '3') this.selectBall('bomb');
+            else if (e.key === '4') this.selectBall('triple');
+            else if (e.key === 'r' || e.key === 'R') this.loadStage(this.currentStageNum, false);
+            else if (e.key === 'n' || e.key === 'N') this.loadRandomStage();
+            else if (e.key === 'm' || e.key === 'M') this.handleMuteToggle();
+            else if (e.key === ' ') { e.preventDefault(); this.fireAtTarget(new THREE.Vector3(0, 2.5, this.stageZ)); }
+          });
+
+          window.addEventListener('resize', () => this.resize());
+        }
+
+        selectBall(type) {
+          if (type !== 'iron' && this.specialsLeft[type] <= 0) {
+            this.showToast('この特殊弾は残っていません');
+            return;
+          }
+          this.selectedBall = type;
+          this.updateHUD();
+        }
+
+        handleMuteToggle() {
+          const muted = this.sound.toggleMute();
+          document.getElementById('btn-mute').textContent = muted ? '🔇' : '🔊';
+        }
+
+        // =========================================================================
+        // 9. HUD & MODALS
+        // =========================================================================
+        bindDOM() {
+          document.getElementById('btn-random').addEventListener('click', () => this.loadRandomStage());
+          document.getElementById('btn-restart').addEventListener('click', () => this.loadStage(this.currentStageNum, false));
+          document.getElementById('btn-mute').addEventListener('click', () => this.handleMuteToggle());
+
+          document.getElementById('btn-levels').addEventListener('click', () => this.openLevelsModal());
+          document.getElementById('btn-close-levels').addEventListener('click', () => this.closeAllModals());
+
+          document.getElementById('btn-modal-retry').addEventListener('click', () => this.loadStage(this.currentStageNum, false));
+          document.getElementById('btn-modal-next').addEventListener('click', () => {
+            if (this.gameState === 'win') {
+              this.loadStage(this.currentStageNum + 1, false);
+            } else {
+              this.openLevelsModal();
+            }
+          });
+
+          document.querySelectorAll('.ball-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              this.selectBall(btn.getAttribute('data-type'));
+            });
+          });
+        }
+
+        loadRandomStage() {
+          const nextNum = this.currentStageNum <= BASE_LEVELS.length ? BASE_LEVELS.length + 1 : this.currentStageNum + 1;
+          this.loadStage(nextNum, true);
+        }
+
+        updateHUD() {
+          const lvl = this.currentLevel;
+          document.getElementById('hud-level-num').textContent = `LV ${lvl.id}`;
+          document.getElementById('hud-level-name').textContent = lvl.name;
+          const remaining = Math.max(0, this.totalTargets - this.clearedTargets);
+          document.getElementById('hud-targets').textContent = `${remaining} / ${this.totalTargets}`;
+          document.getElementById('hud-score').textContent = this.score.toLocaleString();
+
+          const ammoEl = document.getElementById('hud-ammo');
+          ammoEl.textContent = String(this.ammoLeft);
+          ammoEl.classList.toggle('low', this.ammoLeft <= 1);
+
+          ['big', 'bomb', 'triple'].forEach((t) => {
+            const badge = document.getElementById(`badge-${t}`);
+            if (badge) badge.textContent = String(this.specialsLeft[t]);
+          });
+
+          document.querySelectorAll('.ball-btn').forEach((btn) => {
+            const t = btn.getAttribute('data-type');
+            btn.classList.toggle('active', t === this.selectedBall);
+            btn.disabled = t !== 'iron' && this.specialsLeft[t] <= 0;
+          });
+        }
+
+        openResultModal(won) {
+          this.gameState = won ? 'win' : 'fail';
+          const modal = document.getElementById('result-modal');
+          const title = document.getElementById('result-title');
+          const sub = document.getElementById('result-sub');
+          const retryBtn = document.getElementById('btn-modal-retry');
+          const nextBtn = document.getElementById('btn-modal-next');
+          const starsRow = document.getElementById('result-stars');
+
+          if (won) {
+            this.sound.playVictory();
+            const ammoBonus = this.ammoLeft * 400;
+            const total = this.score + ammoBonus;
+            const stars = this.ammoLeft >= 2 ? 3 : this.ammoLeft === 1 ? 2 : 1;
+
+            const lvlId = this.currentLevel.id;
+            this.progress.stars[lvlId] = Math.max(this.progress.stars[lvlId] || 0, stars);
+            this.progress.maxStage = Math.max(this.progress.maxStage || 1, lvlId + 1);
+            this.saveProgress();
+
+            title.textContent = lvlId === BASE_LEVELS.length ? 'ENDLESS START!' : 'STAGE CLEAR!';
+            title.classList.remove('fail');
+            sub.textContent = `STAGE ${lvlId} クリア！ 残り砲弾 ${this.ammoLeft} 発`;
+            starsRow.style.display = 'flex';
+            for (let i = 1; i <= 3; i++) {
+              document.getElementById(`star-${i}`).classList.toggle('earned', i <= stars);
+            }
+            document.getElementById('res-smash-score').textContent = this.score.toLocaleString();
+            document.getElementById('res-ammo-bonus').textContent = `+${ammoBonus.toLocaleString()}`;
+            document.getElementById('res-total-score').textContent = total.toLocaleString();
+            document.getElementById('result-breakdown').style.display = 'grid';
+            retryBtn.textContent = 'もう一度';
+            retryBtn.className = 'action-btn btn-secondary';
+            nextBtn.textContent = '次のステージへ ▶';
+            nextBtn.className = 'action-btn btn-primary';
+          } else {
+            this.sound.playFail();
+            title.textContent = '弾切れ！';
+            title.classList.add('fail');
+            sub.textContent = `あと ${this.totalTargets - this.clearedTargets} 個の個の缶が残っています`;
+            starsRow.style.display = 'none';
+            document.getElementById('result-breakdown').style.display = 'none';
+            retryBtn.textContent = 'もう一度プレイ';
+            retryBtn.className = 'action-btn btn-primary';
+            nextBtn.textContent = 'ステージ選択';
+            nextBtn.className = 'action-btn btn-secondary';
+          }
+
+          modal.classList.add('open');
+        }
+
+        openLevelsModal() {
+          this.closeAllModals();
+          this.prevStateBeforeModal = this.gameState;
+          this.gameState = 'modal';
+
+          const grid = document.getElementById('level-grid');
+          grid.innerHTML = '';
+          let totalStars = 0;
+
+          // Endless Random Generator card at the top
+          const endlessCard = document.createElement('button');
+          endlessCard.className = 'level-card' + (this.currentStageNum > BASE_LEVELS.length ? ' current' : '');
+          endlessCard.style.gridColumn = '1 / -1';
+          endlessCard.style.background = 'linear-gradient(135deg, rgba(37, 99, 235, 0.35), rgba(245, 158, 11, 0.25))';
+          endlessCard.innerHTML = `
+            <div class="level-card-top">
+              <span>🎲 エンドレス（ランダム生成）</span>
+              <span>∞ ステージ</span>
+            </div>
+            <div class="level-card-title">毎回ちがう缶タワーでずっと遊べる！</div>
+          `;
+          endlessCard.addEventListener('click', () => this.loadRandomStage());
+          grid.appendChild(endlessCard);
+
+          BASE_LEVELS.forEach((lvl) => {
+            const st = this.progress.stars[lvl.id] || 0;
+            totalStars += st;
+            const card = document.createElement('button');
+            card.className = 'level-card' + (lvl.id === this.currentStageNum && this.randomSalt === 0 ? ' current' : '');
+            const starStr = '⭐'.repeat(st) + '☆'.repeat(3 - st);
+            card.innerHTML = `
+              <div class="level-card-top">
+                <span>STAGE ${lvl.id}</span>
+                <span class="level-card-stars">${starStr}</span>
+              </div>
+              <div class="level-card-title">${lvl.name}</div>
+            `;
+            card.addEventListener('click', () => this.loadStage(lvl.id, false));
+            grid.appendChild(card);
+          });
+
+          const maxReached = Math.max(this.progress.maxStage || 1, this.currentStageNum);
+          document.getElementById('levels-summary').textContent = `基本スター: ⭐ ${totalStars} / ${BASE_LEVELS.length * 3} ｜ 到達 STAGE ${maxReached}`;
+          document.getElementById('levels-modal').classList.add('open');
+        }
+
+        closeAllModals() {
+          document.getElementById('result-modal').classList.remove('open');
+          document.getElementById('levels-modal').classList.remove('open');
+          if (this.gameState === 'modal') {
+            this.gameState = this.prevStateBeforeModal || 'playing';
+          }
+        }
+
+        showToast(msg) {
+          const el = document.getElementById('toast');
+          el.textContent = msg;
+          el.classList.add('show');
+          clearTimeout(this.toastTimer);
+          this.toastTimer = setTimeout(() => el.classList.remove('show'), 2100);
+        }
+
+        // =========================================================================
+        // 10. MAIN SIMULATION & RENDER LOOP
+        // =========================================================================
+        resize() {
+          const container = document.getElementById('game-container');
+          const w = Math.max(1, container.clientWidth);
+          const h = Math.max(1, container.clientHeight);
+          this.camera.aspect = w / h;
+          this.camera.updateProjectionMatrix();
+          this.renderer.setSize(w, h, false);
+        }
+
+        updatePlatform(dt) {
+          if (!this.platformBody || this.platformMode === 'static') return;
+          this.elapsedTime += dt;
+
+          if (this.platformMode === 'slide') {
+            const newX = Math.sin(this.elapsedTime * this.platformSpeed) * this.platformAmp;
+            const vx = (newX - this.platformBody.position.x) / Math.max(0.001, dt);
+            this.platformBody.position.x = newX;
+            if (this.platformBody.velocity) this.platformBody.velocity.set(vx, 0, 0);
+            this.platformMesh.position.x = newX;
+          } else if (this.platformMode === 'rotate') {
+            const angle = this.elapsedTime * this.platformSpeed;
+            this.platformBody.quaternion.setFromAxisAngle(new PHY.Vec3(0, 1, 0), angle);
+            if (this.platformBody.angularVelocity) this.platformBody.angularVelocity.set(0, this.platformSpeed, 0);
+            this.platformMesh.quaternion.copy(this.platformBody.quaternion);
+          }
+        }
+
+        stepGame(dt) {
+          if (this.shotCooldown > 0) this.shotCooldown -= dt;
+          if (this.cannonRecoil > 0) this.cannonRecoil = Math.max(0, this.cannonRecoil - dt * 2.8);
+          if (this.shakeAmount > 0) this.shakeAmount = Math.max(0, this.shakeAmount - dt * 1.9);
+          if (this.comboTimer > 0) {
+            this.comboTimer -= dt;
+            if (this.comboTimer <= 0) this.comboCount = 0;
+          }
+
+          // Animate clouds
+          for (const c of this.clouds) {
+            c.mesh.position.x += c.speed * dt;
+            if (c.mesh.position.x > 36) c.mesh.position.x = -36;
+          }
+
+          // Smooth camera orbit
+          this.camOrbit += (this.targetCamOrbit - this.camOrbit) * Math.min(1, dt * 8);
+          const camDist = 21.6;
+          const shakeX = (Math.random() - 0.5) * this.shakeAmount;
+          const shakeY = (Math.random() - 0.5) * this.shakeAmount;
+          this.camera.position.set(
+            Math.sin(this.camOrbit) * camDist + shakeX,
+            7.4 + shakeY,
+            Math.cos(this.camOrbit) * camDist
+          );
+          this.camera.lookAt(0, 2.8, this.stageZ * 0.5);
+
+          if (this.gameState === 'modal') return;
+
+          // Continuous fixed-timestep physics step (decoupled from cannon firing)
+          this.levelAge += dt;
+          this.updatePlatform(dt);
+          const FIXED_DT = 1 / 60;
+          this.physicsAccumulator = Math.min(this.physicsAccumulator + dt, FIXED_DT * 4);
+          let subSteps = 0;
+          while (this.physicsAccumulator >= FIXED_DT && subSteps < 4) {
+            this.world.step(FIXED_DT);
+            this.physicsAccumulator -= FIXED_DT;
+            subSteps++;
+          }
+
+          // Dampen tiny solver micro-jitter on resting stacks before first shot (physics remains continuously active)
+          if (!this.hasFiredOnce) {
+            for (const b of this.blocks) {
+              if (!b.alive) continue;
+              if (b.body.velocity.length() < 0.35) {
+                b.body.velocity.scale(0.5, b.body.velocity);
+                b.body.angularVelocity.scale(0.35, b.body.angularVelocity);
+              }
+            }
+          }
+
+          // Process deferred TNT detonations and block shatters safely outside world.step()
+          if (this.pendingDetonate.size > 0) {
+            const toDetonate = Array.from(this.pendingDetonate);
+            this.pendingDetonate.clear();
+            for (const b of toDetonate) {
+              if (b.alive && !b.detonated) this.detonateTNT(b);
+            }
+          }
+          if (this.pendingDestroy.size > 0) {
+            const toDestroy = Array.from(this.pendingDestroy);
+            this.pendingDestroy.clear();
+            for (const b of toDestroy) {
+              if (b.alive) this.destroyBlock(b, true);
+            }
+          }
+
+          // Sync blocks & check fall-off / out-of-bounds so targets never vanish off-screen
+          let movingBodies = 0;
+          const platCX = this.platformMesh ? this.platformMesh.position.x : 0;
+          const platCZ = this.platformMesh ? this.platformMesh.position.z : 0;
+          const boundHalfW = this.platformW * 0.5 + 1.6;
+          const boundHalfD = this.platformD * 0.5 + 0.65;
+          for (const b of this.blocks) {
+            if (!b.alive) continue;
+            b.mesh.position.copy(b.body.position);
+            b.mesh.quaternion.copy(b.body.quaternion);
+
+            const bp = b.body.position;
+            const fellOff =
+              bp.y < -1.1 ||
+              Math.abs(bp.x - platCX) > boundHalfW ||
+              Math.abs(bp.z - platCZ) > boundHalfD;
+
+            if (fellOff) {
+              this.destroyBlock(b, b.type === 'target');
+              continue;
+            }
+
+            const spd = b.body.velocity.length();
+            const angSpd = b.body.angularVelocity ? b.body.angularVelocity.length() : 0;
+            if (spd > 0.35 || angSpd > 0.6) movingBodies++;
+          }
+
+          // Sync projectiles & bomb fuses, and check if any projectile can still affect the stage
+          let activeRelevantProjectiles = 0;
+          const platBackZ = this.stageZ - this.platformD * 0.5 - 1.1;
+          const platSideX = this.platformW * 0.5 + 1.4;
+          for (const p of this.projectiles) {
+            if (!p.alive) continue;
+            p.age += dt;
+            p.mesh.position.copy(p.body.position);
+            p.mesh.quaternion.copy(p.body.quaternion);
+
+            if (p.type === 'bomb' && p.fuse > 0) {
+              p.fuse -= dt;
+              const s = 1 + (0.22 - p.fuse) * 2.2;
+              p.mesh.scale.set(s, s, s);
+              activeRelevantProjectiles++;
+              if (p.fuse <= 0) {
+                p.alive = false;
+                const pos = new THREE.Vector3(p.body.position.x, p.body.position.y, p.body.position.z);
+                this.scene.remove(p.mesh);
+                this.world.removeBody(p.body);
+                this.triggerBlast(pos, 5.8, 42);
+                continue;
+              }
+            } else {
+              const pp = p.body.position;
+              const pSpd = p.body.velocity.length();
+              const stillInPlay =
+                pp.z > platBackZ &&
+                pp.y > -1.0 &&
+                Math.abs(pp.x) < platSideX &&
+                pSpd > 0.45 &&
+                p.age < 3.0;
+              if (stillInPlay) activeRelevantProjectiles++;
+            }
+
+            if (p.age > 3.2 || p.body.position.y < -6 || Math.abs(p.body.position.x) > 20 || p.body.position.z < this.stageZ - 14 || p.body.position.z > 20) {
+              p.alive = false;
+              this.scene.remove(p.mesh);
+              this.world.removeBody(p.body);
+            }
+          }
+
+          // Update particles
+          for (let i = this.particles.length - 1; i >= 0; i--) {
+            const pt = this.particles[i];
+            pt.life -= dt;
+            if (pt.life <= 0) {
+              this.scene.remove(pt.mesh);
+              this.particles.splice(i, 1);
+              continue;
+            }
+            const ratio = pt.life / pt.maxLife;
+            if (pt.isFlash) {
+              const sc = 1 + (1 - ratio) * 1.4;
+              pt.mesh.scale.set(sc, sc, sc);
+              pt.mesh.material.opacity = ratio * 0.85;
+            } else {
+              pt.vel.y -= 18 * dt;
+              pt.mesh.position.addScaledVector(pt.vel, dt);
+              pt.mesh.rotation.x += 6 * dt;
+              pt.mesh.rotation.y += 5 * dt;
+              pt.mesh.material.opacity = Math.min(1, ratio * 1.4);
+            }
+          }
+
+          this.updateAimVisuals();
+
+          // Win / Fail checks
+          if (this.gameState === 'playing') {
+            if (this.totalTargets > 0 && this.clearedTargets >= this.totalTargets) {
+              this.settleTimer += dt;
+              if (this.settleTimer > 0.55) {
+                this.openResultModal(true);
+              }
+            } else if (this.ammoLeft <= 0) {
+              this.outOfAmmoTimer += dt;
+              const hasPendingAction = this.pendingDetonate.size > 0 || this.pendingDestroy.size > 0;
+              if (activeRelevantProjectiles === 0 && movingBodies === 0 && !hasPendingAction) {
+                this.settleTimer += dt;
+                if (this.settleTimer >= 0.35) {
+                  this.openResultModal(false);
+                }
+              } else {
+                this.settleTimer = 0;
+                if (this.outOfAmmoTimer - this.lastTargetDropTime >= 5.5 && activeRelevantProjectiles === 0) {
+                  this.openResultModal(false);
+                }
+              }
+            }
+          }
+        }
+
+        loop(now) {
+          this.rafId = requestAnimationFrame(this.loop.bind(this));
+          const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
+          this.lastTime = now;
+          try {
+            this.stepGame(dt);
+            this.renderer.render(this.scene, this.camera);
+          } catch (err) {
+            console.error('Game loop error:', err);
+          }
+        }
+      }
+
+      window.onload = () => {
+        if (typeof window.THREE === 'undefined') {
+          document.body.innerHTML = '<div style="padding:32px;text-align:center;color:#0f172a;font-weight:700;">Three.js の読み込みに失敗しました。ネットワーク接続を確認して再読み込みしてください。</div>';
+          return;
+        }
+        window.__canCannonGame = new CanCannonGame();
+      };
+    })();
+  </script>
+</body>
+</html>
