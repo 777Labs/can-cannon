@@ -409,6 +409,34 @@
       overflow-y: auto;
     }
 
+    .modal-close-x {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.1);
+      color: #e2e8f0;
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+
+    .modal-close-x:hover {
+      background: rgba(255, 255, 255, 0.22);
+    }
+
+    .modal-close-x:active {
+      transform: scale(0.92);
+    }
+
     .modal-title {
       margin: 0 0 6px;
       font-size: 26px;
@@ -718,11 +746,12 @@
     <!-- Level Select Modal -->
     <div id="levels-modal" class="modal-backdrop">
       <div class="modal-card">
+        <button id="btn-close-levels" class="modal-close-x" aria-label="閉じる" title="閉じる">×</button>
         <h2 class="modal-title">ステージ選択</h2>
         <p class="modal-sub" id="levels-summary">獲得スター: ⭐ 0 / 30</p>
         <div class="level-grid" id="level-grid"></div>
         <div class="modal-actions">
-          <button id="btn-close-levels" class="action-btn btn-secondary">閉じる</button>
+          <button id="btn-levels-retry" class="action-btn btn-primary">ステージをやり直す</button>
         </div>
       </div>
     </div>
@@ -2613,7 +2642,7 @@
 
           window.addEventListener('keydown', (e) => {
             if (this.gameState === 'modal') {
-              if (e.key === 'Escape') this.closeAllModals();
+              if (e.key === 'Escape') this.closeLevelsModal();
               return;
             }
             if (e.key === '1') this.selectBall('iron');
@@ -2654,7 +2683,8 @@
           document.getElementById('btn-mute').addEventListener('click', () => this.handleMuteToggle());
 
           document.getElementById('btn-levels').addEventListener('click', () => this.openLevelsModal());
-          document.getElementById('btn-close-levels').addEventListener('click', () => this.closeAllModals());
+          document.getElementById('btn-close-levels').addEventListener('click', () => this.closeLevelsModal());
+          document.getElementById('btn-levels-retry').addEventListener('click', () => this.loadStage(this.currentStageNum, false));
 
           document.getElementById('btn-modal-retry').addEventListener('click', () => this.loadStage(this.currentStageNum, false));
           document.getElementById('btn-modal-next').addEventListener('click', () => {
@@ -2740,7 +2770,7 @@
             this.sound.playFail();
             title.textContent = '弾切れ！';
             title.classList.add('fail');
-            sub.textContent = `あと ${this.totalTargets - this.clearedTargets} 個の個の缶が残っています`;
+            sub.textContent = `あと ${this.totalTargets - this.clearedTargets} 個の缶が残っています`;
             starsRow.style.display = 'none';
             document.getElementById('result-breakdown').style.display = 'none';
             retryBtn.textContent = 'もう一度プレイ';
@@ -2796,6 +2826,16 @@
           const maxReached = Math.max(this.progress.maxStage || 1, this.currentStageNum);
           document.getElementById('levels-summary').textContent = `基本スター: ⭐ ${totalStars} / ${BASE_LEVELS.length * 3} ｜ 到達 STAGE ${maxReached}`;
           document.getElementById('levels-modal').classList.add('open');
+        }
+
+        closeLevelsModal() {
+          document.getElementById('levels-modal').classList.remove('open');
+          if (this.gameState === 'modal') {
+            this.gameState = this.prevStateBeforeModal || 'playing';
+          }
+          if (this.gameState === 'win' || this.gameState === 'fail') {
+            document.getElementById('result-modal').classList.add('open');
+          }
         }
 
         closeAllModals() {
